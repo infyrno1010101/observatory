@@ -1,0 +1,41 @@
+name: Build standalone AppImage
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/appimage.yml]
+permissions:
+  contents: write
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install desktop build libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-venv libpython3.12 binutils file libglib2.0-0 libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libxcb-image0 libxcb-render-util0 libopengl0 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxrender1 libxi6 libxrandr2 libsm6 libice6 libgssapi-krb5-2
+      - name: Build standalone executable
+        run: |
+          python3 -m venv /tmp/obs-buildenv
+          /tmp/obs-buildenv/bin/pip install pyinstaller==6.22.3 PySide6-Essentials==6.12.0 PySide6-Addons==6.12.0 psutil==7.2.2
+          curl -fL --retry 3 -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          /tmp/obs-buildenv/bin/python tools/build_appimage.py --appimagetool /tmp/appimagetool --work /tmp/obs-appimage
+      - name: Test bundled runtime and themes
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          /tmp/obs-buildenv/bin/python -m unittest discover -s tests
+          dist/Observatory-0.25.0-x86_64.AppImage --appimage-extract-and-run --version
+          for theme in modern receiver atlas process-orbit isobar meridian; do
+            dist/Observatory-0.25.0-x86_64.AppImage --appimage-extract-and-run --profile "/tmp/smoke-$theme" --theme "$theme" --renderer software --window-size 1200x1000 --smoke
+          done
+      - name: Publish AppImage and checksum to existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum Observatory-0.25.0-x86_64.AppImage > Observatory-0.25.0-x86_64.AppImage.sha256
+          gh release upload v0.25.0 Observatory-0.25.0-x86_64.AppImage Observatory-0.25.0-x86_64.AppImage.sha256 --repo "$GITHUB_REPOSITORY" --clobber

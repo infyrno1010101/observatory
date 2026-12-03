@@ -4,6 +4,21 @@ Requires Python 3.11 or newer, PySide6 and psutil. The tested dependencies are i
 
 ## Quick install from a release
 
+### Standalone AppImage (x86_64)
+
+Download `Observatory-0.25.0-x86_64.AppImage` from the [release assets](https://github.com/infyrno1010101/observatory/releases/tag/v0.25.0). It bundles Python, PySide6/Qt and psutil; no pip installation is needed.
+
+```bash
+chmod +x Observatory-0.25.0-x86_64.AppImage
+./Observatory-0.25.0-x86_64.AppImage
+```
+
+You can also mark it executable in your file manager and open it. On systems without working FUSE support, launch with `./Observatory-0.25.0-x86_64.AppImage --appimage-extract-and-run`. This extracts to a temporary directory and requires no system installation. The AppImage uses the same user preferences and recordings as the source version. Close any running Observatory instance before trying it. Delete the downloaded file to remove the application; preferences remain in the XDG folders below.
+
+The AppImage is for x86_64 Linux desktops with glibc 2.39 or newer (such as Ubuntu 24.04). Graphics drivers and NVIDIA NVML, when used, come from your system. ARM, Windows and macOS are not supported by this artifact.
+
+### Python source package
+
 Download `observatory-0.25.0.tar.gz` and `SHA256SUMS` from the [GitHub release](https://github.com/infyrno1010101/observatory/releases/tag/v0.25.0). Open a terminal in your download folder:
 
 ```bash

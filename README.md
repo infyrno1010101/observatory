@@ -72,7 +72,7 @@ python main.py --theme receiver
 
 ## Run
 
-For a downloadable Linux package and step-by-step installation, use the [latest release](https://github.com/infyrno1010101/observatory/releases/latest) and [quick install instructions](INSTALL.md#quick-install-from-a-release).
+For a standalone x86_64 Linux AppImage (Python and Qt included), use the [latest release](https://github.com/infyrno1010101/observatory/releases/latest) and [AppImage instructions](INSTALL.md#standalone-appimage-x86_64). A Python source package is also available.
 
 Requires Linux, Python 3.11 or newer, and the packages in `requirements.txt`. The pinned dependencies were tested with Python 3.14.
 
