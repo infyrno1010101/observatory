@@ -2,7 +2,27 @@
 
 Requires Python 3.11 or newer, PySide6 and psutil. The tested dependencies are in `requirements.txt`. GPU utilization/memory requires the NVIDIA driver with NVML; CPU/RAM and available Linux temperature sensors work independently. `notify-send` and `paplay` provide optional desktop notification and audio delivery.
 
-From the extracted release folder:
+## Quick install from a release
+
+Download `observatory-0.25.0.tar.gz` and `SHA256SUMS` from the [GitHub release](https://github.com/infyrno1010101/observatory/releases/tag/v0.25.0). Open a terminal in your download folder:
+
+```bash
+sha256sum -c SHA256SUMS
+tar -xzf observatory-0.25.0.tar.gz
+cd observatory-0.25.0
+python3 -m venv ~/.local/share/observatory/venv
+~/.local/share/observatory/venv/bin/python -m pip install -r requirements.txt
+python3 install.py --python ~/.local/share/observatory/venv/bin/python
+~/.local/bin/observatory --theme process-orbit
+```
+
+You can then launch **Observatory** from your application menu and switch between all six themes using the dropdown. This is a Linux source package; Python dependencies are downloaded separately by pip. It supports Wayland and X11. GPU readings require NVIDIA NVML; the other instruments work without it.
+
+If `venv` is unavailable on Debian or Ubuntu, install `python3-venv` with your distribution's package manager first. A graphical Linux desktop and working Qt graphics drivers are required. No administrator access is needed for Observatory's installer.
+
+## Existing Python environment
+
+From the extracted release folder, if your Python already has the dependencies:
 
 ```bash
 python install.py
