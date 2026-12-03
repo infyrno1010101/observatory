@@ -1,0 +1,20 @@
+{
+  "id": "aurora-console",
+  "name": "Aurora Console",
+  "version": 2,
+  "entry": "Main.qml",
+  "colors": {
+    "background": "#090e18",
+    "surface": "#101a2b",
+    "raised": "#16243a",
+    "line": "#243650",
+    "text": "#eef4ff",
+    "muted": "#96acc9",
+    "accent": "#a6edff",
+    "secondary": "#f0b3ff"
+  },
+  "instrument": "Instrument.qml",
+  "api": 2,
+  "author": "Observatory example",
+  "description": "A complete editable theme demonstrating QML surfaces, instruments and layout."
+}

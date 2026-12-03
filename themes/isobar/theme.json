@@ -1,0 +1,20 @@
+{
+  "id": "isobar",
+  "name": "Isobar \u00b7 Claude",
+  "version": 2,
+  "api": 2,
+  "entry": "Main.qml",
+  "instrument": "Instrument.qml",
+  "author": "Claude",
+  "description": "Independent Claude design for Observatory",
+  "colors": {
+    "background": "#070b14",
+    "surface": "#0e1626",
+    "raised": "#1e2a3e",
+    "line": "#2e3b50",
+    "text": "#e8dfc9",
+    "muted": "#8a93a6",
+    "accent": "#ff5a36",
+    "secondary": "#a48bff"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "receiver",
+  "name": "Analog Receiver",
+  "version": 1,
+  "entry": "Main.qml",
+  "colors": {
+    "background": "#c4cac4",
+    "surface": "#d0d6ce",
+    "raised": "#b8c1b7",
+    "line": "#717d70",
+    "text": "#273529",
+    "muted": "#52634f",
+    "accent": "#93532c",
+    "secondary": "#a55f36"
+  },
+  "instrument": "Instrument.qml"
+}

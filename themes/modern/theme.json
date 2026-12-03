@@ -1,0 +1,17 @@
+{
+  "id": "modern",
+  "name": "Obsidian Signal",
+  "version": 1,
+  "entry": "Main.qml",
+  "colors": {
+    "background": "#090e18",
+    "surface": "#101a2b",
+    "raised": "#16243a",
+    "line": "#243650",
+    "text": "#eef4ff",
+    "muted": "#96acc9",
+    "accent": "#66f4d5",
+    "secondary": "#8d9cff"
+  },
+  "instrument": "Instrument.qml"
+}

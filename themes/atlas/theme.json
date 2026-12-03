@@ -1,0 +1,19 @@
+{
+  "id": "atlas",
+  "name": "Signal Atlas",
+  "version": 2,
+  "entry": "Main.qml",
+  "colors": {
+    "background": "#060b13",
+    "surface": "#0b1420",
+    "raised": "#142331",
+    "line": "#243746",
+    "text": "#e0eef4",
+    "muted": "#8babb9",
+    "accent": "#63eadb",
+    "secondary": "#c989c9"
+  },
+  "instrument": "Instrument.qml",
+  "api": 2,
+  "description": "Dense telemetry with an animated schematic signal field"
+}

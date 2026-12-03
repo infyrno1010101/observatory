@@ -1,0 +1,19 @@
+{
+  "id": "process-orbit",
+  "name": "Process Orbit",
+  "version": 2,
+  "api": 2,
+  "description": "An orbital workload schematic with live system instruments",
+  "entry": "Main.qml",
+  "instrument": "Instrument.qml",
+  "colors": {
+    "background": "#06090e",
+    "surface": "#0a111a",
+    "raised": "#162331",
+    "line": "#263544",
+    "text": "#e1ebf3",
+    "muted": "#9aadbd",
+    "accent": "#71decf",
+    "secondary": "#b8aafb"
+  }
+}

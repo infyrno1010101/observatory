@@ -1,0 +1,20 @@
+# Local state and recordings
+/preferences.json
+/events.json
+/desktop-process.json
+/recordings/
+/user-themes/
+*.log
+
+# Python and generated builds
+__pycache__/
+*.py[cod]
+.venv/
+/dist/
+
+# Development captures and machine-specific profiling
+/artifacts/
+/performance/
+/research/
+/*.png
+/*.mp4

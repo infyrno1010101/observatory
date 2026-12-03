@@ -1,0 +1,20 @@
+{
+  "id": "meridian",
+  "name": "Meridian \u00b7 OpenCode",
+  "version": 2,
+  "api": 2,
+  "entry": "Main.qml",
+  "instrument": "Instrument.qml",
+  "author": "OpenCode",
+  "description": "Independent OpenCode design for Observatory",
+  "colors": {
+    "background": "#05080f",
+    "surface": "#0b1020",
+    "raised": "#182438",
+    "line": "#263951",
+    "text": "#eaf2ff",
+    "muted": "#8b9bb8",
+    "accent": "#4ce6ff",
+    "secondary": "#ff5fa2"
+  }
+}
