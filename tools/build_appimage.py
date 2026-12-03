@@ -52,6 +52,7 @@ def main():
                         'exec "$APPDIR/usr/observatory/observatory" "$@"\n')
     launcher.chmod(0o755)
     target = ROOT / 'dist' / ('Observatory-' + version(ROOT) + '-x86_64.AppImage')
+    target.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([str(args.appimagetool.resolve()), '--appimage-extract-and-run',
                     str(appdir), str(target)], check=True,
                    env=dict(os.environ, ARCH='x86_64'))
