@@ -4,6 +4,8 @@ A native Linux system monitor with animated GPU visualizations, live telemetry, 
 
 Built with Python, PySide6 / Qt Quick, and psutil. NVIDIA telemetry uses NVML when available.
 
+Developed with AI assistance, including Codex implementation work and Claude and OpenCode theme design briefs. The repository is labeled `ai-assisted` to make that involvement explicit.
+
 ## Animated theme gallery
 
 These looping previews use synthetic CPU, GPU, memory, and workload readings. Select a theme from the dropdown or launch it with the corresponding command.
