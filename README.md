@@ -95,13 +95,13 @@ The desktop supports Wayland and windows down to 760×600. Qt selects the graphi
 
 See [installation and update instructions](INSTALL.md).
 
-## Diagnostic controls (0.26.0 source)
+## Diagnostic controls (0.26.0)
 
 Every theme has always-visible sample freshness, Hold/Resume, and a scrollable **Diagnostics** panel, including at 760×600. Diagnostics brings Linux pressure readings, per-device storage/network readings, GPU availability, observer overhead, and workload search/sorting to every theme. A stale live source pauses decorative motion; Hold and Replay identify the selected sample.
 
 Alerts retain bounded local trigger evidence that can be reopened from the event history. Clearing alert history removes these evidence files. Captures keep at most 40 samples with reduced workload lists, up to 12 files of 2 MiB each. First process CPU readings remain unknown until a valid counter delta exists. New recordings use format version 2; old version 1 recordings still open, while older Observatory builds cannot read the new format.
 
-The published 0.25.0 downloads predate these source changes. No replacement assets are published automatically by branch builds.
+Download 0.26.0 from the latest release for these improvements. Branch builds validate candidates; version tags stage new draft releases without replacing published assets.
 
 ## Live telemetry and investigation
 
