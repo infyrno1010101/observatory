@@ -1,7 +1,20 @@
 {
-  "id":"attractor", "name":"Attractor · Collaborative", "version":2, "api":2,
-  "entry":"Main.qml", "instrument":"Instrument.qml",
-  "author":"Codex, Claude and OpenCode",
-  "description":"Optical phase-space instrument: measured activity versus pressure, with schematic time depth.",
-  "colors":{"background":"#06090c","surface":"#0b1117","raised":"#121b22","line":"#22303a","text":"#edf4f7","muted":"#8fa2ae","accent":"#c7f36b","secondary":"#8fa8ff"}
+  "id": "attractor",
+  "name": "Attractor \u00b7 Lightfold",
+  "version": 2,
+  "api": 2,
+  "entry": "Main.qml",
+  "instrument": "Instrument.qml",
+  "author": "Codex, Claude and OpenCode",
+  "description": "A cinematic folded-light sculpture with floating readings and optional precision instruments",
+  "colors": {
+    "background": "#05080d",
+    "surface": "#0c141e",
+    "raised": "#182431",
+    "line": "#253441",
+    "text": "#eff5f7",
+    "muted": "#9caebd",
+    "accent": "#c2eaf1",
+    "secondary": "#a6b5ff"
+  }
 }

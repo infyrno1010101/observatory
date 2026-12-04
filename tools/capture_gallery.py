@@ -2,7 +2,7 @@
 
 Run python tools/capture_gallery.py THEME /tmp/theme-frames.
 """
-import copy,math,sys
+import argparse,copy,math,sys
 from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication
@@ -10,15 +10,20 @@ from PySide6.QtWidgets import QApplication
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
 
-theme=sys.argv[1]
-out=Path(sys.argv[2]);out.mkdir(parents=True,exist_ok=True)
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('theme');parser.add_argument('out',type=Path)
+parser.add_argument('--size',default='1200x1000')
+parser.add_argument('--preset',choices=['dynamic','idle','busy','missing'],default='dynamic')
+parser.add_argument('--frames',type=int,default=60)
+parser.add_argument('--precision',action='store_true')
+args=parser.parse_args();theme=args.theme;out=args.out;out.mkdir(parents=True,exist_ok=True)
 class NoCollector:
     def __new__(cls): return None
 main.Collector=NoCollector
 main.socket.gethostname=lambda:'observatory-demo'
 names=['render-worker','simulation','web-engine','code-editor','media-player','terminal','compositor','services']
 
-def sample(i):
+def dynamic_sample(i):
     t=i*.21
     cores=[round(max(0,min(100,36+26*math.sin(t+j*.37)+18*math.sin(t*1.8-j*.25))),1) for j in range(24)]
     cpu=round(sum(cores)/24,1)
@@ -47,30 +52,59 @@ def sample(i):
         interfaces=[dict(id='net:demo',label='Demo network',rxRate=(2+math.sin(t))*2**20,txRate=.5*2**20,isUp=True,speed=1000,mtu=1500)],
         volumes=[dict(id='volume:demo',device='/dev/demo',mount='/',label='Demo filesystem',total=2**40,used=.48*2**40,free=.52*2**40,freePercent=52)])
 
+def sample(i):
+    s=dynamic_sample(i)
+    if args.preset!='dynamic':
+        busy=args.preset=='busy'
+        s['cpu']=86+3*math.sin(i*.12) if busy else 4+math.sin(i*.09)
+        s['cores']=[s['cpu']]*24
+        s['memory']=78. if busy else 29.
+        s['memoryUsed']=32*s['memory']/100;s['memoryAvailable']=32-s['memoryUsed']
+        s['pressure']=dict(cpu=14. if busy else .3,memory=2. if busy else 0.,io=4. if busy else 0.)
+        s['gpu']['util']=91. if busy else 3.
+        s['gpu']['used']=12. if busy else 2.
+        s['disks'][0].update(readRate=(120 if busy else 0)*2**20,writeRate=(40 if busy else 0)*2**20)
+        if args.preset=='missing':
+            s['gpu']=dict(id='gpu:demo',name='Unavailable graphics',available=False,reason='Synthetic missing GPU',util=None,used=None,total=None)
+            s['gpus']=[s['gpu']];s['pressure']={}
+        # Retained families account for 80% of machine CPU, without overstating it.
+        for j,(process,family) in enumerate(zip(s['processes'],s['families'])):
+            weight=(.26-j*.027)
+            value=round(s['cpu']*weight,2)
+            process.update(cpu=value,cpuOneCore=value*24)
+            family.update(cpu=value,cpuOneCore=value*24,members=[dict(process)])
+    return s
+
 original=main.QQmlApplicationEngine.load
 def load(engine,url):
     original(engine,url)
     window=engine.rootObjects()[0]
     monitor=engine.rootContext().contextProperty('monitor')
     for i in range(120): monitor.accept(sample(i))
-    QTimer.singleShot(200,lambda:window.setProperty('atlasQuality',2))
+    def configure():
+        window.setProperty('atlasQuality',2)
+        if args.precision:
+            from PySide6.QtQuick import QQuickItem
+            view=window.findChild(QQuickItem,'attractorRoot')
+            if view:view.setProperty('precisionMode',True)
+    QTimer.singleShot(200,configure)
     index=120
     def update():
         nonlocal index
         monitor.accept(sample(index));index+=1
-    sampler=QTimer(window);sampler.timeout.connect(update);sampler.start(1000)
+    sampler=QTimer(window);sampler.timeout.connect(update);sampler.start(1500)
     frame=0
     def capture():
         nonlocal frame
         if not window.grabWindow().save(str(out/f'{frame:03d}.png')):
             raise RuntimeError('Window capture failed')
         frame+=1
-        if frame==60:
+        if frame==args.frames:
             recorder.stop();sampler.stop()
-            print(theme,'captured 60 frames',flush=True)
+            print(theme,'captured',args.frames,'frames',args.preset,flush=True)
             QGuiApplication.quit()
     recorder=QTimer(window);recorder.setInterval(83);recorder.timeout.connect(capture)
     QTimer.singleShot(500,recorder.start)
 main.QQmlApplicationEngine.load=load
-sys.argv=[main.__file__,'--theme',theme,'--no-preferences','--window-size','1200x1000']
+sys.argv=[main.__file__,'--theme',theme,'--no-preferences','--window-size',args.size]
 raise SystemExit(main.main())

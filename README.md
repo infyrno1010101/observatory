@@ -10,17 +10,17 @@ Developed with AI assistance, including Codex implementation work and Claude and
 
 These looping previews use synthetic CPU, GPU, memory, and workload readings. Select a theme from the dropdown or launch it with the corresponding command.
 
-### Attractor · Codex × Claude × OpenCode
+### Attractor · Lightfold
 
-A phosphor phase-space instrument showing activity versus Linux pressure, with schematic time depth, traveling optical glints, a history film and a workload ledger. Designed through discussion and mutual review between all three.
+A cinematic folded-light sculpture with cool opal sweeps, large floating readings and a thin history undertow. The panel grid and wireframe cube are gone. Designed through discussion and mutual review between Codex, Claude and OpenCode, following the owner's preference for a sleek, cinematic look.
 
-![Attractor animated theme preview](docs/media/attractor.gif)
+![Attractor Lightfold animated theme preview](docs/media/attractor.gif)
 
 ```bash
 python main.py --theme attractor
 ```
 
-CPU, memory and single-device I/O use measured pressure coordinates. GPU shows utilization versus VRAM occupancy. Missing readings leave gaps. Flat 2D and explicit √ detail retain raw-value axes; the timeline selects precise samples. [Design and measurement semantics](themes/attractor/DESIGN.md).
+The sculpture is schematic: CPU adds ice light, RAM subtly sets its width, GPU adds a periwinkle edge and measured CPU pressure adds amber. Missing readings stay unknown. **Precision** (Alt+P) reveals the measured phase portraits, raw axes and exact timeline selection. [Design and measurement semantics](themes/attractor/DESIGN.md).
 
 ### Process Orbit
 
@@ -143,6 +143,8 @@ CPU percentages use whole-machine capacity. Process RSS can include shared pages
 | Ctrl+F | Focus workload search |
 | Ctrl+, | Open Settings |
 | Theme dropdown | Switch themes during live monitoring or replay |
+| Alt+P (Attractor) | Switch Lightfold / Precision |
+| Alt+1–4 (Attractor) | Select a resource |
 
 Motion pauses in Hold, replay, and hidden or minimized windows. Smooth GPU visualizations target approximately 60 fps on supported hardware. Frame rate and CPU use depend on the renderer, window size, device, and workload. Process Orbit, Isobar, Meridian, and Attractor wait 1.5 seconds between telemetry scans.
 

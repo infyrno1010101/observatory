@@ -2,31 +2,31 @@
 
 Requires Python 3.11 or newer, PySide6 and psutil. The tested dependencies are in `requirements.txt`. GPU utilization/memory requires the NVIDIA driver with NVML; CPU/RAM and available Linux temperature sensors work independently. `notify-send` and `paplay` provide optional desktop notification and audio delivery.
 
-The current release is 0.27.0. Use the AppImage for a standalone download, or install the source package into your own Python environment. The source installer installs the version in `VERSION`.
+The current release is 0.28.0. Use the AppImage for a standalone download, or install the source package into your own Python environment. The source installer installs the version in `VERSION`.
 
 ## Quick install from a release
 
 ### Standalone AppImage (x86_64)
 
-Download `Observatory-0.27.0-x86_64.AppImage` from the [release assets](https://github.com/infyrno1010101/observatory/releases/tag/v0.27.0). It bundles Python, PySide6/Qt and psutil; no pip installation is needed.
+Download `Observatory-0.28.0-x86_64.AppImage` from the [release assets](https://github.com/infyrno1010101/observatory/releases/tag/v0.28.0). It bundles Python, PySide6/Qt and psutil; no pip installation is needed.
 
 ```bash
-chmod +x Observatory-0.27.0-x86_64.AppImage
-./Observatory-0.27.0-x86_64.AppImage
+chmod +x Observatory-0.28.0-x86_64.AppImage
+./Observatory-0.28.0-x86_64.AppImage
 ```
 
-You can also mark it executable in your file manager and open it. On systems without working FUSE support, launch with `./Observatory-0.27.0-x86_64.AppImage --appimage-extract-and-run`. This extracts to a temporary directory and requires no system installation. The AppImage uses the same user preferences and recordings as the source version. Close any running Observatory instance before trying it. Delete the downloaded file to remove the application; preferences remain in the XDG folders below.
+You can also mark it executable in your file manager and open it. On systems without working FUSE support, launch with `./Observatory-0.28.0-x86_64.AppImage --appimage-extract-and-run`. This extracts to a temporary directory and requires no system installation. The AppImage uses the same user preferences and recordings as the source version. Close any running Observatory instance before trying it. Delete the downloaded file to remove the application; preferences remain in the XDG folders below.
 
 The AppImage is for x86_64 Linux desktops with glibc 2.39 or newer (such as Ubuntu 24.04). Graphics drivers and NVIDIA NVML, when used, come from your system. ARM, Windows and macOS are not supported by this artifact.
 
 ### Python source package
 
-Download `observatory-0.27.0.tar.gz` and `SHA256SUMS` from the [GitHub release](https://github.com/infyrno1010101/observatory/releases/tag/v0.27.0). Open a terminal in your download folder:
+Download `observatory-0.28.0.tar.gz` and `SHA256SUMS` from the [GitHub release](https://github.com/infyrno1010101/observatory/releases/tag/v0.28.0). Open a terminal in your download folder:
 
 ```bash
 sha256sum -c SHA256SUMS
-tar -xzf observatory-0.27.0.tar.gz
-cd observatory-0.27.0
+tar -xzf observatory-0.28.0.tar.gz
+cd observatory-0.28.0
 python3 -m venv ~/.local/share/observatory/venv
 ~/.local/share/observatory/venv/bin/python -m pip install -r requirements.txt
 python3 install.py --python ~/.local/share/observatory/venv/bin/python
@@ -62,7 +62,7 @@ Default paths honor absolute XDG environment overrides:
 - Preferences: `$XDG_CONFIG_HOME/observatory/preferences.json` (default `~/.config/observatory`).
 - Themes and recordings: `$XDG_DATA_HOME/observatory/{themes,recordings}` (default `~/.local/share/observatory`).
 - Event history: `$XDG_STATE_HOME/observatory/events.json` (default `~/.local/state/observatory`).
-- Versioned app code: `$XDG_DATA_HOME/observatory/releases/0.27.0`.
+- Versioned app code: `$XDG_DATA_HOME/observatory/releases/0.28.0`.
 
 The source installer copies missing legacy preferences, event history, user themes and user recordings into these folders. Existing destination files and source files are never replaced or deleted. The private `host-demo.obs.json` development recording is excluded from migration and release packages. If installing an extracted release rather than the old project, start the updated source app once first to migrate its legacy data. Isolated `--profile PATH` sessions keep their data under that profile instead.
 
@@ -83,7 +83,7 @@ You can also run the installer from the installed runtime. It requests a clean q
 ## Build and stage
 
 ```bash
-python install.py --build dist/observatory-0.27.0.tar.gz
+python install.py --build dist/observatory-0.28.0.tar.gz
 python install.py --profile /tmp/observatory-staging
 /tmp/observatory-staging/bin/observatory --smoke
 python install.py --profile /tmp/observatory-staging --uninstall

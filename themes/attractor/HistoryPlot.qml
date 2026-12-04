@@ -7,6 +7,7 @@ Item {
     property var labels: []
     property var traces: []
     property string style: "line"
+    property bool gridVisible: false
     property real maximum: 100
     property string unit: "%"
     property real arrival: 1
@@ -68,7 +69,7 @@ Item {
             ctx.strokeStyle = "#20303e"
             ctx.lineWidth = 1
             ctx.beginPath()
-            for (var grid = 0; grid <= 4; ++grid) {
+            for (var grid = 0; plot.gridVisible && grid <= 4; ++grid) {
                 var y = plot.yFor(grid * plot.maximum / 4)
                 ctx.moveTo(0, y)
                 ctx.lineTo(width, y)

@@ -3,6 +3,7 @@ import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Projection.js" as Projection
+import "LightfoldGeometry.js" as LightGeometry
 
 Item {
     id: deckView
@@ -14,16 +15,16 @@ Item {
     readonly property var samples: s.sampleTimes || []
     readonly property var families: s.orbitWorkloads ? s.orbitWorkloads.rows : []
     readonly property bool small: width < 1000
-    property color accent: "#c7f36b"
-    property color secondary: "#8fa8ff"
-    property color warm: "#ff6a4d"
-    property color ink: "#edf4f7"
-    property color muted: "#8fa2ae"
-    property color background: "#06090c"
+    property color accent: "#c2eaf1"
+    property color secondary: "#a6b5ff"
+    property color warm: "#ffbd73"
+    property color ink: "#eff5f7"
+    property color muted: "#9caebd"
+    property color background: "#05080d"
     property int channel: 0
     property var focusedScope: null
-    property bool flat: false
-    Component.onCompleted: Qt.callLater(function(){flat = !host.motionEnabled || host.atlasQuality === 0})
+    property bool precisionMode: false
+    property bool flat: true
     property bool detail: false
     property real phase: 0
     property double lastTick: 0
@@ -36,12 +37,17 @@ Item {
     readonly property int position: Math.max(0, Math.min(s.position || 0, points.length-1))
     readonly property var selected: points[position] || ({valid:false,x:null,y:null,nx:0,ny:0,t:1})
     readonly property color tint: channel === 3 ? secondary : accent
-    readonly property bool selectorOpen: themePicker.popup.visible || diskPicker.popup.visible || viewPicker.popup.visible || sortPicker.popup.visible || historyMetric.popup.visible
+    readonly property bool selectorOpen: mappingInfo.visible || themePicker.popup.visible || diskPicker.popup.visible || viewPicker.popup.visible || sortPicker.popup.visible || historyMetric.popup.visible
     readonly property bool motion: visible && host.visible && host.visibility !== Window.Minimized && host.motionEnabled && host.atlasQuality > 0 && !host.settingsOpen && !selectorOpen && !monitor.freshness.stale && !s.held && !s.replaying
     readonly property int viewMode: host.viewMode
     onViewModeChanged: monitor.setView(viewMode)
     function percent(v) { return typeof v === "number" ? v.toFixed(1)+"%" : "—" }
     function number(v,u) { return typeof v === "number" ? v.toFixed(1)+u : "—" }
+    function reading(index) { return portraitData.planes[index].points[position] || ({x:null,y:null,nx:0,ny:0}) }
+    function has(value) { return typeof value === "number" && isFinite(value) }
+    function normal(value) { return has(value) ? Math.max(0,Math.min(1,value/100)) : 0 }
+    readonly property vector4d sceneReadings:Qt.vector4d(normal(reading(0).x),normal(reading(1).x),normal(reading(3).x),normal(reading(0).y))
+    readonly property vector4d sceneKnown:Qt.vector4d(has(reading(0).x)?1:0,has(reading(1).x)?1:0,has(reading(3).x)?1:0,has(reading(0).y)?1:0)
     function focusPlane(index) { channel=index; var control=scopeRepeater.itemAt(index); if(control)control.forceActiveFocus() }
     function xy(p) { return Projection.point(p, flat, detail) }
     function selectFamily(row) { monitor.select(row.pid,row.started,"family"); scrollToInspector() }
@@ -61,7 +67,7 @@ Item {
         objectName: "futureMotionTimer"
         interval: host.atlasQuality === 2 ? 17 : 50
         repeat: true
-        running: deckView.motion && deckView.gpuField && page.contentY < heroDeck.y + hero.height && page.contentY + page.height > heroDeck.y
+        running: deckView.motion && deckView.gpuField && page.contentY < hero.y + hero.height && page.contentY + page.height > hero.y
         onRunningChanged: deckView.lastTick=Date.now()
         onTriggered: { var now=Date.now(); deckView.phase+=Math.min(.1,(now-deckView.lastTick)/1000); deckView.lastTick=now; deckView.frameCount++ }
     }
@@ -74,263 +80,175 @@ Item {
     Shortcut { sequence:"Alt+2";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(1) }
     Shortcut { sequence:"Alt+3";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(2) }
     Shortcut { sequence:"Alt+4";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(3) }
+    Shortcut { sequence:"Alt+P";enabled:!host.settingsOpen && !deckView.selectorOpen;onActivated:deckView.precisionMode=!deckView.precisionMode }
     Shortcut { sequence:"Ctrl+F"; enabled:!host.settingsOpen; onActivated:{scrollToWorkloads();query.forceActiveFocus()} }
     Shortcut { sequence:"Ctrl+S"; enabled:!host.settingsOpen; onActivated:monitor.saveWindow() }
     Shortcut { sequence:"Left"; enabled:!host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !scrub.activeFocus && !query.activeFocus && !themePicker.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus; onActivated:monitor.step(-1) }
     Shortcut { sequence:"Right"; enabled:!host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !scrub.activeFocus && !query.activeFocus && !themePicker.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus; onActivated:monitor.step(1) }
     component Copy: Text {
-        color: deckView.ink
-        font.family: "sans-serif"
-        font.pixelSize: 12
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
+        color:deckView.ink;font.family:"sans-serif";font.pixelSize:13
+        textFormat:Text.PlainText;elide:Text.ElideRight
     }
-    component Micro: Copy {
-        color: deckView.muted
-        font.family: "monospace"
-        font.pixelSize: 11
-        font.letterSpacing: .6
-    }
+    component Micro: Copy { color:deckView.muted;font.family:"monospace";font.pixelSize:11 }
     component Action: Button {
-        id: button
-        padding: 9
-        implicitHeight: Math.max(32, contentItem.implicitHeight + topPadding + bottomPadding)
-        contentItem: Micro {
-            text: button.text
-            color: button.enabled ? deckView.accent : deckView.muted
-            horizontalAlignment: Text.AlignHCenter
+        id:button
+        property bool leftAligned:false
+        Keys.onShortcutOverride:event=>{if(event.key===Qt.Key_Space || event.key===Qt.Key_Return || event.key===Qt.Key_Enter)event.accepted=true}
+        Keys.onReturnPressed:button.clicked()
+        Keys.onEnterPressed:button.clicked()
+        padding:9
+        implicitHeight:Math.max(32,contentItem.implicitHeight+topPadding+bottomPadding)
+        contentItem:Copy { text:button.text;color:button.enabled ? (button.checked ? deckView.ink : deckView.muted) : "#6d7d8b";font.pixelSize:12;horizontalAlignment:button.leftAligned ? Text.AlignLeft : Text.AlignHCenter }
+        background:Rectangle { radius:16;color:button.down || button.checked ? "#17232d" : button.hovered ? "#101923" : "transparent";border.width:button.activeFocus ? 1 : 0;border.color:deckView.accent }
+    }
+    component Picker: ComboBox {
+        id:picker
+        padding:8;rightPadding:28;implicitHeight:34;font.pixelSize:12
+        contentItem:Copy { text:picker.displayText;font.pixelSize:12;verticalAlignment:Text.AlignVCenter }
+        indicator:Copy { x:picker.width-20;anchors.verticalCenter:parent.verticalCenter;text:"⌄";color:deckView.muted }
+        background:Rectangle { radius:17;color:picker.hovered ? "#101923" : "transparent";border.width:picker.activeFocus ? 1 : 0;border.color:deckView.accent }
+        delegate:ItemDelegate {
+            id:option
+            required property int index
+            required property var modelData
+            width:picker.width;height:34
+            contentItem:Copy { text:picker.textRole ? option.modelData[picker.textRole] : option.modelData;font.pixelSize:12 }
+            background:Rectangle { radius:10;color:option.highlighted || option.hovered ? "#24313d" : "transparent" }
+            highlighted:picker.highlightedIndex===index
         }
-        background: Rectangle {
-            color: button.hovered ? Qt.rgba(deckView.accent.r, deckView.accent.g, deckView.accent.b, .12) : "#101725"
-            border.color: button.activeFocus ? deckView.accent : "#253047"
-            radius: 2
+        popup:Popup {
+            y:picker.height+4;width:picker.width;padding:6
+            implicitHeight:Math.min(contentItem.implicitHeight+12,250)
+            contentItem:ListView { clip:true;implicitHeight:contentHeight;model:picker.popup.visible ? picker.delegateModel : null;currentIndex:picker.highlightedIndex;ScrollIndicator.vertical:ScrollIndicator{} }
+            background:Rectangle { radius:14;color:"#101923";border.color:"#263441" }
         }
     }
-    component Section: Rectangle {
-        id: section
-        default property alias content: contentColumn.data
-        property string caption: ""
-        property color tint: deckView.accent
-        implicitHeight: contentColumn.implicitHeight + 46
-        color: "#0b1117"
-        border.color: "#26313e"
-        Rectangle { width: 22; height: 2; x: 12; y: 0; color: section.tint }
-        Micro { x: 13; y: 12; width: parent.width - 26; text: section.caption; color: section.tint }
-        ColumnLayout {
-            id: contentColumn
-            anchors.fill: parent
-            anchors.margins: 13
-            anchors.topMargin: 34
-            spacing: 9
-        }
+    component Section: Item {
+        id:section
+        default property alias content:body.data
+        property string caption:""
+        property color tint:deckView.accent
+        implicitHeight:body.implicitHeight+34
+        Micro { y:0;width:parent.width;text:section.caption;color:deckView.muted }
+        ColumnLayout { id:body;anchors.fill:parent;anchors.topMargin:30;spacing:9 }
     }
-
     component Scope: Item {
-        id: scope
+        id:scope
         objectName:"phaseScope"+channelIndex
-        property int channelIndex: 0
-        readonly property var p: deckView.portraitData.planes[channelIndex]
-        implicitHeight: 112
-        Rectangle { anchors.fill:parent; color:deckView.channel===scope.channelIndex ? "#142019" : "#0b1117"; border.color:deckView.channel===scope.channelIndex ? deckView.tint : "#22303a" }
-        Micro { x:12;y:10; text:scope.p.name; color:scope.channelIndex===3 ? deckView.secondary : deckView.accent }
-        Micro { anchors.right:parent.right;anchors.rightMargin:12;y:10;width:parent.width-80;horizontalAlignment:Text.AlignRight; text:deckView.number((scope.p.points[deckView.position]||{}).x,scope.p.unit)+" / "+deckView.number((scope.p.points[deckView.position]||{}).y,"%"); color:deckView.ink }
-        Canvas {
-            id: mini
-            x:12;y:35;width:parent.width-24;height:parent.height-47
-            property var path: scope.p.points
-            onPathChanged:requestPaint()
-            onWidthChanged:requestPaint()
-            onHeightChanged:requestPaint()
-            onPaint: {
-                var c=getContext("2d");c.reset();c.strokeStyle="#26343d";c.lineWidth=1
-                c.strokeRect(.5,.5,width-1,height-1)
-                c.strokeStyle=scope.channelIndex===3 ? deckView.secondary : deckView.accent
-                c.beginPath()
-                for(var i=0;i<path.length;i++) {
-                    var p=path[i];if(!p.valid)continue
-                    var x=p.nx*width,y=(1-p.ny)*height
-                    if(p.connected)c.lineTo(x,y);else c.moveTo(x,y)
-                }
-                c.stroke()
-                var q=path[deckView.position]
-                if(q && q.valid){c.fillStyle=deckView.ink;c.beginPath();c.arc(q.nx*width,(1-q.ny)*height,2.5,0,Math.PI*2);c.fill()}
-            }
-            Connections { target:deckView; function onPositionChanged(){mini.requestPaint()} }
-        }
+        property int channelIndex:0
+        readonly property var p:deckView.portraitData.planes[channelIndex]
+        implicitHeight:34;implicitWidth:80
+        Copy { anchors.centerIn:parent;text:["Processor","Memory","Storage","Graphics"][scope.channelIndex];font.pixelSize:12;color:deckView.channel===scope.channelIndex ? deckView.ink : deckView.muted }
+        Rectangle { anchors.bottom:parent.bottom;anchors.horizontalCenter:parent.horizontalCenter;width:22;height:2;radius:1;color:scope.channelIndex===3 ? deckView.secondary : deckView.accent;visible:deckView.channel===scope.channelIndex }
         MouseArea { anchors.fill:parent;onClicked:deckView.channel=scope.channelIndex;cursorShape:Qt.PointingHandCursor }
-        Accessible.role:Accessible.Button
-        Accessible.name: "Show "+p.name+" phase plane"
-        Accessible.onPressAction:deckView.channel=channelIndex
+        Accessible.role:Accessible.Button;Accessible.name:"Show "+p.name+" resource";Accessible.onPressAction:deckView.channel=channelIndex
         activeFocusOnTab:true
-        onActiveFocusChanged: { if(activeFocus)deckView.focusedScope=scope; else if(deckView.focusedScope===scope)deckView.focusedScope=null }
-        Keys.onShortcutOverride:event=>{if(event.key===Qt.Key_Space || event.key===Qt.Key_Return)event.accepted=true}
+        onActiveFocusChanged:{if(activeFocus)deckView.focusedScope=scope;else if(deckView.focusedScope===scope)deckView.focusedScope=null}
+        Keys.onShortcutOverride:event=>{if(event.key===Qt.Key_Space || event.key===Qt.Key_Return || event.key===Qt.Key_Enter)event.accepted=true}
         Keys.onSpacePressed:deckView.channel=channelIndex
         Keys.onReturnPressed:deckView.channel=channelIndex
-        Rectangle { anchors.fill:parent;color:"transparent";border.color:deckView.accent;visible:scope.activeFocus }
+        Keys.onEnterPressed:deckView.channel=channelIndex
+        Rectangle { anchors.fill:parent;radius:17;color:"transparent";border.color:deckView.accent;visible:scope.activeFocus }
+    }
+    Popup {
+        id:mappingInfo;objectName:"lightfoldMappingInfo"
+        parent:Overlay.overlay;anchors.centerIn:parent;width:Math.min(440,host.width-40);padding:22;focus:true
+        background:Rectangle { radius:20;color:"#101923";border.color:"#2a3946" }
+        contentItem:ColumnLayout {
+            spacing:14
+            Copy { text:"Lightfold";font.pixelSize:24 }
+            Copy { Layout.fillWidth:true;elide:Text.ElideNone;wrapMode:Text.WordWrap;text:"The sculpture is schematic. Its slow movement and white sweeps are decorative and continue at idle. CPU adds ice light; RAM changes the ribbon width within ±12%; GPU adds a violet edge. CPU PSI ≥10% adds amber. Missing inputs skip their measured accent.";font.pixelSize:13 }
+            Copy { Layout.fillWidth:true;elide:Text.ElideNone;wrapMode:Text.WordWrap;text:"Use Precision for measured coordinates, units and gaps. The history strip selects exact samples. No ribbon represents a core or workload.";font.pixelSize:13;color:deckView.muted }
+            Action { text:"Close";onClicked:mappingInfo.close();Layout.alignment:Qt.AlignRight }
+        }
     }
     Flickable {
-        id:page
-        objectName:"attractorPage"
-        anchors.fill:parent;anchors.margins:deckView.small ? 12 : 24
-        contentWidth:width;contentHeight:deck.height+20;clip:true;boundsBehavior:Flickable.StopAtBounds
-        ScrollBar.vertical:ScrollBar {}
+        id:page;objectName:"attractorPage"
+        anchors.fill:parent;anchors.margins:deckView.small ? 18 : 32
+        contentWidth:width;contentHeight:deck.height+24;clip:true;boundsBehavior:Flickable.StopAtBounds
+        ScrollBar.vertical:ScrollBar{}
         ColumnLayout {
-            id:deck;width:page.width;spacing:16
+            id:deck;width:page.width;spacing:24
             RowLayout {
                 Layout.fillWidth:true
-                ColumnLayout {
-                    Layout.fillWidth:true;spacing:2
-                    Copy { text:"ATTRACTOR";font.pixelSize:deckView.small ? 29 : 42;font.letterSpacing:4;font.weight:Font.Light }
-                    Micro { text:"ACTIVITY × PRESSURE / OPTICAL INSTRUMENT" }
-                }
-                ComboBox {
-                    id:themePicker;objectName:"themePicker"
-                    Layout.preferredWidth:deckView.small ? 180 : 210
-                    model:monitor.themeChoices;textRole:"name";valueRole:"id";currentIndex:monitor.themeIndex
-                    onActivated:monitor.setTheme(currentValue)
-                    Accessible.name:"Theme";font.pixelSize:12
-                }
+                Copy { Layout.fillWidth:true;text:"Attractor";font.pixelSize:deckView.small ? 23 : 27;font.letterSpacing:.3;font.weight:Font.Light }
+                Picker { id:themePicker;objectName:"themePicker";Layout.preferredWidth:deckView.small ? 180 : 210;model:monitor.themeChoices;textRole:"name";valueRole:"id";currentIndex:monitor.themeIndex;onActivated:monitor.setTheme(currentValue);Accessible.name:"Theme" }
             }
             RowLayout {
-                Layout.fillWidth:true
-                Micro { Layout.fillWidth:true;text:(s.host||"—")+" / "+(s.replaying ? "RECORDED" : s.held ? "HELD" : monitor.freshness.stale ? "STALE" : "LIVE");color:deckView.ink }
-                Action { objectName:"phaseProjection";text:deckView.flat ? "FLAT 2D" : "TIME DEPTH";onClicked:deckView.flat=!deckView.flat;Accessible.name:"Toggle flat or schematic time depth" }
-                Action { objectName:"phaseDetail";text:deckView.detail ? "√ SCALE ON" : "√ DETAIL";onClicked:deckView.detail=!deckView.detail;Accessible.name:"Toggle square root low load detail" }
-                Action { text:s.replaying ? (s.playing ? "PAUSE" : "PLAY") : s.held ? "RESUME" : "HOLD";onClicked:monitor.toggleHold() }
+                Layout.fillWidth:true;spacing:4
+                RowLayout {
+                    objectName:"phaseScopeRail"
+                    Layout.fillWidth:true;spacing:0
+                    Repeater { id:scopeRepeater;model:4;Scope { required property int index;channelIndex:index;Layout.fillWidth:true;Layout.maximumWidth:115 } }
+                }
+                Action { id:precisionButton;objectName:"precisionToggle";text:deckView.precisionMode ? "Lightfold" : "Precision";checked:deckView.precisionMode;onClicked:deckView.precisionMode=!deckView.precisionMode;Accessible.name:"Toggle Precision view";ToolTip.visible:hovered;ToolTip.text:"Measured phase portrait · Alt+P" }
             }
-            GridLayout {
-                id:heroDeck
-                Layout.fillWidth:true;columns:deckView.small ? 1 : 4;columnSpacing:16;rowSpacing:12
+            Item {
+                id:hero;objectName:"attractorHero"
+                Layout.fillWidth:true;Layout.preferredHeight:deckView.small ? 300 : 440
+                clip:true
                 Item {
-                    id:hero;objectName:"attractorHero"
-                    Layout.fillWidth:true;Layout.columnSpan:deckView.small ? 1 : 3
-                    Layout.preferredHeight:deckView.small ? 340 : 530
-                    Layout.preferredWidth:850;clip:true
-                    Rectangle { anchors.fill:parent;color:"#080e13";border.color:"#22303a" }
-                    Micro { x:18;y:14;text:"01 / "+deckView.plane.name+" PHASE PORTRAIT";color:deckView.tint }
-                    Micro { anchors.right:parent.right;anchors.rightMargin:18;y:14;text:deckView.gpuField ? "GPU / PHOSPHOR" : "STATIC / SOFTWARE" }
+                    id:scene
+                    anchors.fill:parent;visible:!deckView.precisionMode
                     Item {
-                        id:chamber
-                        x:20;y:48;width:parent.width-40;height:parent.height-122
-                        Canvas {
-                            id:grid;anchors.fill:parent
-                            property bool flatView:deckView.flat
-                            property bool scaleDetail:deckView.detail
-                            property real rangeMax:deckView.plane.xMax
-                            onFlatViewChanged:requestPaint()
-                            onScaleDetailChanged:requestPaint()
-                            onRangeMaxChanged:requestPaint()
-                            onWidthChanged:requestPaint()
-                            onHeightChanged:requestPaint()
-                            onPaint: {
-                                var c=getContext("2d");c.reset();c.font="11px monospace"
-                                function p(x,y,t){return Projection.point({nx:x,ny:y,t:t},deckView.flat,deckView.detail)}
-                                function line(a,b){c.beginPath();c.moveTo(a.x*width,a.y*height);c.lineTo(b.x*width,b.y*height);c.stroke()}
-                                for(var depth=0;depth<(deckView.flat ? 1 : 2);depth++) {
-                                    c.strokeStyle=depth ? "#26353c" : "#15232b";c.lineWidth=1
-                                    for(var i=0;i<=4;i++) {line(p(i/4,0,depth),p(i/4,1,depth));line(p(0,i/4,depth),p(1,i/4,depth))}
-                                }
-                                if(!deckView.flat){c.strokeStyle="#26353c";line(p(0,0,0),p(0,0,1));line(p(1,0,0),p(1,0,1));line(p(0,1,0),p(0,1,1));line(p(1,1,0),p(1,1,1))}
-                                c.fillStyle="#8fa2ae"
-                                for(var j=0;j<=4;j++) {
-                                    var q=p(j/4,0,1);c.fillText((deckView.plane.xMax*j/4).toFixed(deckView.plane.xMax<10 ? 1 : 0),q.x*width-4,q.y*height+18)
-                                    q=p(0,j/4,1);c.fillText((25*j)+"",q.x*width-29,q.y*height+4)
-                                }
-                            }
-                        }
-                        Image { id:texture;source:"image://portrait/"+deckView.portraitData.revision;visible:false;smooth:false;cache:false }
-                        Loader { anchors.fill:parent;sourceComponent:deckView.gpuField ? gpuPath : staticPath }
+                        id:sculpture;x:parent.width*(deckView.small ? .24 : .23);width:parent.width-x;height:parent.height
+                        Loader { anchors.fill:parent;sourceComponent:deckView.gpuField ? foldGpu : foldStatic }
                         Component {
-                            id:gpuPath
-                            ShaderEffect {
-                                objectName:"attractorShader"
-                                property variant source:texture
-                                property real phase:deckView.phase
-                                property vector2d fieldSize:Qt.vector2d(width,height)
-                                property real plane:deckView.channel
-                                property real count:deckView.portraitData.count
-                                property real flatView:deckView.flat ? 1 : 0
-                                property real detail:deckView.detail ? 1 : 0
-                                property color tint:deckView.tint
-                                mesh:GridMesh { resolution:Qt.size(119,2) }
-                                vertexShader:"path.vert.qsb";fragmentShader:"path.frag.qsb"
-                                onStatusChanged:if(status===ShaderEffect.Error)deckView.shaderFailed=true
-                            }
+                            id:foldGpu
+                            Lightfold { phase:deckView.phase;readings:deckView.sceneReadings;known:deckView.sceneKnown;onStatusChanged:if(status===ShaderEffect.Error)deckView.shaderFailed=true }
                         }
                         Component {
-                            id:staticPath
+                            id:foldStatic
                             Canvas {
-                                property var path:deckView.points
-                                property bool flatView:deckView.flat
-                                property bool scaleDetail:deckView.detail
-                                onPathChanged:requestPaint()
-                                onFlatViewChanged:requestPaint()
-                                onScaleDetailChanged:requestPaint()
+                                property vector4d readings:deckView.sceneReadings
+                                property vector4d known:deckView.sceneKnown
+                                onReadingsChanged:requestPaint()
+                                onKnownChanged:requestPaint()
                                 onWidthChanged:requestPaint()
                                 onHeightChanged:requestPaint()
                                 onPaint:{
-                                    var c=getContext("2d");c.reset();c.strokeStyle=deckView.tint;c.lineWidth=1.5;c.beginPath()
-                                    for(var i=0;i<path.length;i++){var p=path[i];if(!p.valid)continue;var q=deckView.xy(p);if(p.connected)c.lineTo(q.x*width,q.y*height);else c.moveTo(q.x*width,q.y*height)}c.stroke()
+                                    var c=getContext("2d");c.reset()
+                                    for(var strand=0;strand<64;strand++){
+                                        var v=strand/63*2-1
+                                        c.strokeStyle="rgba(185,215,229,"+(.15+.16*Math.abs(v)+readings.x*known.x*.10)+")";c.lineWidth=1.2;c.beginPath()
+                                        for(var step=0;step<=64;step++){
+                                            var q=LightGeometry.point(step/64,v,width,height,0,readings.y,known.y>0)
+                                            if(!step)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y)
+                                        }c.stroke()
+                                    }
+                                    if(known.z>0 && readings.z>0){c.strokeStyle="rgba(166,181,255,"+(.25*readings.z)+")";c.lineWidth=2;c.beginPath();for(var j=0;j<=64;j++){var r=LightGeometry.point(j/64,1,width,height,0,readings.y,known.y>0);if(j)c.lineTo(r.x,r.y);else c.moveTo(r.x,r.y)}c.stroke()}
+                                    if(known.w>0 && readings.w>=.1){c.strokeStyle="#ffbd73";c.lineWidth=1;c.beginPath();for(var k=0;k<=64;k++){var a=LightGeometry.point(k/64,-1,width,height,0,readings.y,known.y>0);if(k)c.lineTo(a.x,a.y);else c.moveTo(a.x,a.y)}c.stroke()}
                                 }
                             }
                         }
-                        Canvas {
-                            id:isolatedPoints
-                            anchors.fill:parent
-                            property var path:deckView.points
-                            property bool flatView:deckView.flat
-                            property bool scaleDetail:deckView.detail
-                            onPathChanged:requestPaint()
-                            onFlatViewChanged:requestPaint()
-                            onScaleDetailChanged:requestPaint()
-                            onWidthChanged:requestPaint()
-                            onHeightChanged:requestPaint()
-                            onPaint: {
-                                var c=getContext("2d");c.reset();c.fillStyle=deckView.tint
-                                for(var i=0;i<path.length;i++) {
-                                    var p=path[i]
-                                    if(!p.valid || p.connected || (i+1<path.length && path[i+1].connected))continue
-                                    var q=deckView.xy(p);c.beginPath();c.arc(q.x*width,q.y*height,1.5,0,Math.PI*2);c.fill()
-                                }
-                            }
-                        }
-                        Rectangle {
-                            objectName:"selectedPhasePoint"
-                            visible:deckView.selected.valid
-                            x:deckView.xy(deckView.selected).x*chamber.width-5
-                            y:deckView.xy(deckView.selected).y*chamber.height-5
-                            width:10;height:10;radius:5;color:deckView.ink;border.width:2;border.color:deckView.tint
-                            Rectangle { anchors.centerIn:parent;width:22;height:22;radius:11;color:"transparent";border.color:deckView.tint;opacity:.35 }
-                        }
-                        MouseArea {
-                            anchors.fill:parent
-                            hoverEnabled:true
-                            property int nearest:-1
-                            function find(x,y){var best=-1,d=64;for(var i=0;i<deckView.points.length;i++){var p=deckView.points[i];if(!p.valid)continue;var q=deckView.xy(p);var dx=q.x*width-x,dy=q.y*height-y,dd=dx*dx+dy*dy;if(dd<=d){d=dd;best=i}}return best}
-                            onPositionChanged:mouse=>nearest=find(mouse.x,mouse.y)
-                            onExited:nearest=-1
-                            onClicked:mouse=>{var i=find(mouse.x,mouse.y);if(i>=0)monitor.inspect(i)}
-                            ToolTip.visible:containsMouse && nearest>=0
-                            ToolTip.text:nearest>=0 ? "Sample "+(nearest+1)+" / "+(s.sampleLabels||[])[nearest]+" · click to inspect" : ""
-                        }
-                        Micro { x:4;y:0;text:"Y / "+deckView.plane.yLabel.toUpperCase()+" %";font.pixelSize:11 }
                     }
                     Column {
-                        x:18;anchors.bottom:parent.bottom;anchors.bottomMargin:14;width:parent.width-36;spacing:5
-                        Micro { width:parent.width;text:"X / "+deckView.plane.xLabel.toUpperCase()+" "+deckView.plane.unit+"  ·  "+(deckView.detail ? "√ SCALE" : "LINEAR")+"  ·  "+(deckView.flat ? "FLAT 2D" : "DEPTH = AGE / SCHEMATIC");color:deckView.ink }
-                        Micro { width:parent.width;text:deckView.channel===3 ? "GPU OCCUPANCY · NOT A PRESSURE MEASURE" : "Y ≈ 10 s AVERAGE / X INTERVAL · LOOPS CAN REFLECT AVERAGING LAG" }
-                        Micro { width:parent.width;text:"GLINT DECORATIVE · POINTS MEASURED · "+deckView.portraitData.count+" SAMPLES" }
+                        x:0;y:deckView.small ? 30 : 54;width:parent.width*(deckView.small ? .30 : .31);spacing:deckView.small ? 10 : 14
+                        Copy { width:parent.width;text:deckView.channel===2 ? "Storage / "+deckView.portraitData.diskLabel : ["Processor","Memory","Storage","Graphics"][deckView.channel];color:deckView.muted;font.pixelSize:12 }
+                        Copy { width:parent.width;text:deckView.has(deckView.selected.x) ? deckView.selected.x.toFixed(1)+(deckView.channel===2 ? "" : "%") : "—";font.family:"sans-serif";font.weight:Font.Light;font.pixelSize:deckView.small ? 36 : 66;color:deckView.ink }
+                        Copy { width:parent.width;text:(deckView.channel===2 ? "MiB/s · " : "")+["CPU PSI avg10 ","Memory PSI avg10 ","I/O PSI avg10 ","VRAM "][deckView.channel]+deckView.percent(deckView.selected.y);color:deckView.channel!==3 && deckView.has(deckView.selected.y) && deckView.selected.y>=10 ? deckView.warm : deckView.muted;font.pixelSize:12 }
+                        Item { width:1;height:deckView.small ? 2 : 16 }
+                        Row { spacing:18
+                            Column { spacing:4;Copy{text:"RAM";font.pixelSize:11;color:deckView.muted}Copy{text:deckView.percent(deckView.reading(1).x);font.pixelSize:deckView.small ? 18 : 24;color:"#b5dbd9"} }
+                            Column { spacing:4;Copy{text:"GPU";font.pixelSize:11;color:deckView.muted}Copy{text:deckView.percent(deckView.reading(3).x);font.pixelSize:deckView.small ? 18 : 24;color:deckView.secondary} }
+                        }
+                        Copy { visible:deckView.channel!==0;width:parent.width;text:"CPU PSI "+deckView.percent(deckView.reading(0).y);font.pixelSize:11;color:deckView.has(deckView.reading(0).y) && deckView.reading(0).y>=10 ? deckView.warm : deckView.muted }
                     }
+                    Micro { anchors.right:parent.right;anchors.bottom:parent.bottom;visible:!deckView.gpuField;text:"Static light · software";font.pixelSize:11 }
                 }
-                GridLayout {
-                    objectName:"phaseScopeRail"
-                    Layout.fillWidth:true;Layout.preferredWidth:250
-                    columns:deckView.small ? 2 : 1;columnSpacing:8;rowSpacing:8
-                    Repeater { id:scopeRepeater;model:4;Scope { required property int index;channelIndex:index;Layout.fillWidth:true;Layout.preferredHeight:deckView.small ? 105 : 126 } }
-                }
+                PrecisionField { anchors.fill:parent;view:deckView;visible:deckView.precisionMode }
+            }
+            RowLayout {
+                Layout.fillWidth:true
+                Action { objectName:"mappingDisclosure";visible:!deckView.precisionMode;text:"Schematic light · measured readings";onClicked:mappingInfo.open();ToolTip.visible:hovered;ToolTip.text:"CPU adds ice light · RAM sets width ±12% · GPU adds violet · CPU PSI ≥10% adds amber. Click for details." }
+                Action { objectName:"phaseProjection";visible:deckView.precisionMode;text:deckView.flat ? "Flat 2D" : "Time depth";onClicked:deckView.flat=!deckView.flat }
+                Action { objectName:"phaseDetail";visible:deckView.precisionMode;text:deckView.detail ? "√ scale on" : "√ detail";onClicked:deckView.detail=!deckView.detail }
+                Item { Layout.fillWidth:true }
+                Micro { visible:!deckView.small;text:(s.samples||0)+" samples · "+(s.time||"—") }
             }
             Section {
-                caption:"SELECTED SAMPLE / "+(s.time || "—")
+                visible:deckView.precisionMode
+                caption:"Measured sample / "+(s.time || "—")
                 tint:deckView.tint;Layout.fillWidth:true
                 RowLayout {
                     Layout.fillWidth:true
@@ -341,7 +259,7 @@ Item {
                 RowLayout {
                     visible:deckView.channel===2;Layout.fillWidth:true
                     Micro { text:"DISK / SINGLE DEVICE" }
-                    ComboBox {
+                    Picker {
                         id:diskPicker;objectName:"phaseDiskPicker";Layout.fillWidth:true
                         model:deckView.portraitData.diskChoices;textRole:"name";valueRole:"id"
                         currentIndex:Math.max(-1,deckView.portraitData.diskChoices.findIndex(c=>c.id===deckView.portraitData.diskId))
@@ -354,10 +272,10 @@ Item {
                 Micro { visible:deckView.channel===2;Layout.fillWidth:true;text:"SOURCE / "+deckView.portraitData.diskLabel+" · RANGE / RETAINED WINDOW · DISAPPEARANCE LEAVES A GAP" }
             }
             Section {
-                id:timeline;caption:"HISTORY FILM / CPU · RAM · GPU / 0–100%";Layout.fillWidth:true
+                id:timeline;caption:"History · CPU / RAM / GPU · 0–100%";Layout.fillWidth:true
                 HistoryPlot {
                     objectName:"overviewTrace"
-                    Layout.fillWidth:true;Layout.preferredHeight:62
+                    Layout.fillWidth:true;Layout.preferredHeight:32
                     times:deckView.samples;labels:s.sampleLabels || []
                     traces:[{name:"CPU",values:s.cpuHistory||[],color:deckView.accent},{name:"RAM",values:s.memoryHistory||[],color:"#d3e6f2"},{name:"GPU",values:s.gpuHistory||[],color:deckView.secondary}]
                     selected:deckView.position
@@ -365,7 +283,11 @@ Item {
                 }
                 RowLayout {
                     Layout.fillWidth:true
-                    Slider { id:scrub;objectName:"timelineScrub";Layout.fillWidth:true;from:0;to:Math.max(0,deckView.samples.length-1);value:deckView.position;stepSize:1;enabled:deckView.samples.length>0;onMoved:monitor.inspect(Math.round(value));Accessible.name:"Inspect telemetry sample" }
+                    Slider { id:scrub;
+                        implicitHeight:32
+                        background:Rectangle { x:scrub.leftPadding;y:scrub.topPadding+(scrub.availableHeight-height)/2;width:scrub.availableWidth;height:2;radius:1;color:"#263541" }
+                        handle:Rectangle { x:scrub.leftPadding+scrub.visualPosition*(scrub.availableWidth-width);y:scrub.topPadding+(scrub.availableHeight-height)/2;width:4;height:14;radius:2;color:scrub.activeFocus ? deckView.accent : deckView.ink }
+                        objectName:"timelineScrub";Layout.fillWidth:true;from:0;to:Math.max(0,deckView.samples.length-1);value:deckView.position;stepSize:1;enabled:deckView.samples.length>0;onMoved:monitor.inspect(Math.round(value));Accessible.name:"Inspect telemetry sample" }
                     Micro { text:(deckView.position+1)+" / "+deckView.samples.length }
                     Action { text:"SAVE";onClicked:monitor.saveWindow() }
                     Action { text:s.replaying && s.liveAvailable ? "LIVE" : "REPLAY";onClicked:s.replaying && s.liveAvailable ? monitor.goLive() : monitor.replayLatest() }
@@ -383,9 +305,10 @@ Item {
                             required property int index
                             readonly property var reading:s.cores[index]
                             readonly property string identity:(s.cpuIds||[]).length===(s.cores||[]).length ? "CPU "+s.cpuIds[index] : "SLOT "+index
-                            Layout.fillWidth:true;implicitHeight:24
-                            color:typeof reading==="number" ? Qt.rgba(deckView.accent.r,deckView.accent.g,deckView.accent.b,.09+reading/115) : "#172129"
-                            Copy { anchors.centerIn:parent;text:typeof reading==="number" ? reading.toFixed(0) : "—";font.pixelSize:11;color:typeof reading==="number" && reading>65 ? "#06090c" : deckView.ink }
+                            Layout.fillWidth:true;implicitHeight:30
+                            color:"transparent"
+                            Rectangle { width:parent.width;height:typeof reading==="number" ? 3+reading*.15 : 2;y:parent.height-height;radius:1;color:typeof reading==="number" ? Qt.rgba(deckView.accent.r,deckView.accent.g,deckView.accent.b,.25+reading/135) : "#263541" }
+                            Copy { anchors.centerIn:parent;text:typeof reading==="number" ? reading.toFixed(0) : "—";font.pixelSize:11;color:deckView.muted }
                             HoverHandler { id:coreHover }
                             ToolTip.visible:coreHover.hovered;ToolTip.text:identity+" / "+deckView.percent(reading)
                         }
@@ -400,6 +323,7 @@ Item {
                     Action {
                         required property var modelData
                         Layout.fillWidth:true;implicitHeight:38
+                        leftAligned:true
                         text:modelData.name+" / PID "+modelData.pid+" / "+modelData.count+" MEMBERS   ·   "+deckView.percent(modelData.cpu)+" CPU   ·   Δ "+(typeof modelData.previousCpu==="number" ? (modelData.cpu-modelData.previousCpu).toFixed(1)+" pp" : "—")
                         onClicked:deckView.selectFamily(modelData)
                         Rectangle { x:1;y:parent.height-3;height:2;width:(parent.width-2)*Math.min(1,Math.max(0,modelData.cpu/100));color:deckView.accent }
@@ -413,7 +337,7 @@ Item {
                 Layout.fillWidth: true
                 RowLayout {
                     Layout.fillWidth: true
-                    ComboBox {
+                    Picker {
                         id: viewPicker
                         objectName: "viewPicker"
                         model: ["Processes", "Families", "GPU processes", "Family members"]
@@ -429,7 +353,7 @@ Item {
                             host.viewMode = index
                         }
                     }
-                    ComboBox {
+                    Picker {
                         id:sortPicker
                         objectName: "sortPicker"
                         model: ["CPU", "Memory", "GPU memory"]
@@ -460,6 +384,7 @@ Item {
                         required property var record
                         width: directory.width - 12
                         height: 32
+                        leftAligned:true
                         text: record.name + " / PID " + record.pid + " / CPU " + deckView.percent(record.cpu) + " / RSS " + record.memory + " MiB"
                         onClicked: {
                             monitor.select(record.pid, record.started, deckView.viewMode === 1 ? "family" : "process")
@@ -494,7 +419,7 @@ Item {
                 Micro { Layout.fillWidth: true; text: "CPU " + deckView.percent(s.selectedRecord ? s.selectedRecord.cpu : null) + "   ·   RSS " + deckView.number(s.selectedRecord ? s.selectedRecord.memory : null, " MiB") + "   ·   GPU MEMORY " + deckView.number(s.selectedRecord ? s.selectedRecord.gpuMemory : null, " MiB") }
                 RowLayout {
                     Layout.fillWidth:true
-                    ComboBox {
+                    Picker {
                         id:historyMetric
                         model:["CPU % of machine","RSS MiB","GPU memory MiB"]
                         Accessible.name:"Selected workload history metric"
@@ -515,7 +440,7 @@ Item {
             }
 
             Micro { Layout.fillWidth:true;text:s.collectionError || s.notice || "";visible:text.length>0;color:deckView.warm }
-            Micro { Layout.fillWidth:true;text:"DESIGNED IN DISCUSSION / CODEX × CLAUDE × OPENCODE" }
+            Micro { Layout.fillWidth:true;text:"Lightfold · Codex × Claude × OpenCode" }
         }
     }
 }

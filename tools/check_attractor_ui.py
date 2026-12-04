@@ -28,8 +28,16 @@ def check():
   gpu=bool(root.property('gpuField'));initial=root.property('frameCount');QTest.qWait(160)
   assert (root.property('frameCount')>initial)==gpu
   w.grabWindow().save(str(out/'attractor-760.png'))
-  for name in ('phaseProjection','phaseDetail'):
+  for name in ('precisionToggle','mappingDisclosure'):
    item=find(name);assert item.height()>=32,(name,item.height())
+  # Precision is optional, preserves selection and has a keyboard toggle.
+  position=m.position;QTest.keyClick(w,Qt.Key_P,Qt.AltModifier);QTest.qWait(80)
+  assert root.property('precisionMode') and m.position==position
+  w.grabWindow().save(str(out/'attractor-precision-760.png'))
+  QTest.keyClick(w,Qt.Key_P,Qt.AltModifier);QTest.qWait(60);assert not root.property('precisionMode')
+  disclosure=find('mappingDisclosure');disclosure.forceActiveFocus();QTest.keyClick(w,Qt.Key_Return);QTest.qWait(80)
+  popup=find('lightfoldMappingInfo',QObject);assert popup.property('visible') and not timer.property('running')
+  QMetaObject.invokeMethod(popup,'close');QTest.qWait(60);w.contentItem().forceActiveFocus()
   # Scope keyboard activation must not be intercepted by global Space Hold.
   QTest.keyClick(w,Qt.Key_3,Qt.AltModifier);QTest.qWait(40);QTest.keyClick(w,Qt.Key_Space);QTest.qWait(60)
   assert root.property('channel')==2 and m.frozen is None
@@ -60,5 +68,6 @@ def check():
   assert not errors,errors
   print(json.dumps(dict(size=[760,600],gpu=gpu,precise_keyboard_timeline=True,hold_replay_texture_reuse=True,missing_psi_and_disk=True,off_viewport_stopped=True,theme_switch_gpu=True,errors=errors)),flush=True);app.exit(0)
  except Exception as error:
+  import traceback;traceback.print_exc()
   print(json.dumps(dict(failed=str(error),errors=errors)),flush=True);app.exit(1)
 QTimer.singleShot(200,check);raise SystemExit(app.exec())

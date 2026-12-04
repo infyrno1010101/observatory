@@ -42,6 +42,7 @@ ApplicationWindow {
     property url layoutUrl:monitor.activeTheme.layoutUrl
     readonly property bool settingsOpen:settings.visible || alertCenter.visible || processInspector.visible || diagnostics.visible
     property bool ready:false
+    readonly property bool cinematic: activeLayout === 'attractor'
     readonly property bool futureOnGpu: (activeLayout === 'isobar' || activeLayout === 'meridian' || activeLayout === 'attractor') && desktop.item.gpuField
     readonly property bool orbitOnGpu: activeLayout === 'process-orbit' && desktop.item.gpuField
     property string activeLayout:desktop.item ? desktop.item.layoutIdentity : ''
@@ -69,7 +70,7 @@ ApplicationWindow {
         id:b
         padding:10
         contentItem:Text { text:b.text;color:shell.uiColors.text;font.pixelSize:12;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter }
-        background:Rectangle { radius:6;color:b.down ? shell.uiColors.raised:b.hovered ? shell.uiColors.raised:shell.uiColors.background;border.color:b.activeFocus ? shell.uiColors.accent:shell.uiColors.line }
+        background:Rectangle { radius:shell.cinematic ? 16:6;color:b.down ? shell.uiColors.raised:b.hovered ? shell.uiColors.raised:shell.uiColors.background;border.width:shell.cinematic && !b.activeFocus ? 0:1;border.color:b.activeFocus ? shell.uiColors.accent:shell.uiColors.line }
     }
     component SettingPicker:ComboBox {
         id:p
@@ -112,6 +113,7 @@ ApplicationWindow {
     header: Rectangle {
         height: 48
         color: shell.uiColors.background
+        border.width: shell.cinematic ? 0:1
         border.color: shell.uiColors.line
         RowLayout {
             anchors.fill: parent; anchors.margins: 5; spacing: 6
@@ -135,9 +137,9 @@ ApplicationWindow {
     Diagnostics { id: diagnostics; objectName: 'diagnosticsPanel'; host: shell }
     Shortcut { sequence:'Ctrl+,';onActivated:settings.open() }
     Rectangle {
-        anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:52;color:shell.uiColors.background;border.color:shell.uiColors.line
-        Text { objectName:'appVersionLabel';anchors.left:parent.left;anchors.leftMargin:24;anchors.verticalCenter:parent.verticalCenter;width:parent.width-320;elide:Text.ElideRight;color:shell.uiColors.muted;font.pixelSize:10;font.letterSpacing:.7;text:'OBSERVATORY v'+monitor.appVersion+'  /  '+monitor.activeTheme.name.toUpperCase()+'  /  '+(monitor.desktopStatus.replaying ? 'RECORDED SESSION':monitor.desktopStatus.held ? 'TIMELINE HELD':'LIVE TELEMETRY') }
-        Text { anchors.right:parent.right;anchors.rightMargin:360;anchors.verticalCenter:parent.verticalCenter;visible:shell.width>1300 && !monitor.deliveryState.error;color:shell.uiColors.muted;font.pixelSize:10;text:'SPACE  Hold / Resume    CTRL+F  Find' }
+        anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:52;color:shell.uiColors.background;border.width:shell.cinematic ? 0:1;border.color:shell.uiColors.line
+        Text { objectName:'appVersionLabel';anchors.left:parent.left;anchors.leftMargin:24;anchors.verticalCenter:parent.verticalCenter;width:parent.width-320;elide:Text.ElideRight;color:shell.uiColors.muted;font.pixelSize:shell.cinematic ? 11:10;font.letterSpacing:.7;text:'OBSERVATORY v'+monitor.appVersion+'  /  '+monitor.activeTheme.name.toUpperCase()+'  /  '+(monitor.desktopStatus.replaying ? 'RECORDED SESSION':monitor.desktopStatus.held ? 'TIMELINE HELD':'LIVE TELEMETRY') }
+        Text { anchors.right:parent.right;anchors.rightMargin:360;anchors.verticalCenter:parent.verticalCenter;visible:shell.width>1300 && !monitor.deliveryState.error;color:shell.uiColors.muted;font.pixelSize:shell.cinematic ? 11:10;text:'SPACE  Hold / Resume    CTRL+F  Find' }
     }
     SettingButton {
         objectName:'alertsButton';anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.rightMargin:105;anchors.bottomMargin:12
@@ -215,8 +217,8 @@ ApplicationWindow {
             SettingSwitch { objectName:'settingsCompact' ;text:'Compact layout';checked:shell.compact;onClicked:shell.compact=checked }
             SettingLabel { text:'Field animation quality' }
             SettingPicker { objectName:'atlasQualitySetting';Layout.fillWidth:true;model: ['Off',
-                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Efficient · 20 fps' : shell.activeLayout === 'process-orbit' ? 'Efficient · 12 fps' : 'Efficient · 10 fps',
-                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Smooth · 60 fps' : shell.activeLayout === 'process-orbit' ? 'Smooth · 24 fps' : 'Smooth · 30 fps'];currentIndex:shell.atlasQuality;onActivated:function(index){shell.atlasQuality=index};Accessible.name:'Field animation quality' }
+                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Efficient · 20 fps' : shell.activeLayout === 'attractor' ? 'Efficient · static software' : shell.activeLayout === 'process-orbit' ? 'Efficient · 12 fps' : 'Efficient · 10 fps',
+                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Smooth · 60 fps' : shell.activeLayout === 'attractor' ? 'Smooth · static software' : shell.activeLayout === 'process-orbit' ? 'Smooth · 24 fps' : 'Smooth · 30 fps'];currentIndex:shell.atlasQuality;onActivated:function(index){shell.atlasQuality=index};Accessible.name:'Field animation quality' }
             SettingLabel { Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:11;text:'Off keeps readings live without field motion. Efficient uses less CPU; Smooth uses more CPU for smoother motion.' }
             SettingSwitch { objectName:'settingsMotion';text:'Animate controls and needles';checked:shell.motionEnabled;onClicked:shell.motionEnabled=checked }
             SettingLabel { text:'Layout preset';font.bold:true }
