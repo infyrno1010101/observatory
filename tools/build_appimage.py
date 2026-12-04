@@ -19,6 +19,8 @@ from release_package import release_files, version
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--appimagetool', type=Path, required=True)
+    parser.add_argument('--runtime-file', type=Path, required=True,
+                        help='Verified, pinned AppImage runtime (no implicit download)')
     parser.add_argument('--work', type=Path, required=True)
     args = parser.parse_args()
     work = args.work.resolve()
@@ -53,7 +55,10 @@ def main():
     launcher.chmod(0o755)
     target = ROOT / 'dist' / ('Observatory-' + version(ROOT) + '-x86_64.AppImage')
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        raise FileExistsError('Refusing to overwrite AppImage: ' + str(target))
     subprocess.run([str(args.appimagetool.resolve()), '--appimage-extract-and-run',
+                    '--runtime-file', str(args.runtime_file.resolve()),
                     str(appdir), str(target)], check=True,
                    env=dict(os.environ, ARCH='x86_64'))
     print(target)

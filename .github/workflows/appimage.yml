@@ -1,41 +1,198 @@
-name: Build standalone AppImage
+name: Validate and stage AppImage
+
 on:
-  workflow_dispatch:
+  pull_request:
   push:
     branches: [main]
-    paths: [.github/workflows/appimage.yml, tools/build_appimage.py]
+    tags: ['v*']
+  workflow_dispatch:
+
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: appimage-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  appimage:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      image: ${{ steps.meta.outputs.image }}
+      artifact: ${{ steps.meta.outputs.artifact }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Install desktop build libraries
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Resolve version and validate tag
+        id: meta
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from tools.appimage_checks import metadata
+          values = metadata('.', os.environ['REF_TYPE'], os.environ['REF_NAME'])
+          values['artifact'] = f"appimage-{values['version']}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              for key, value in values.items():
+                  print(f'{key}={value}', file=out)
+          PY
+      - name: Install build libraries
+        run: |
+          set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y python3-venv libpython3.12 binutils file libglib2.0-0 libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libxcb-image0 libxcb-render-util0 libopengl0 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxrender1 libxi6 libxrandr2 libsm6 libice6 libgssapi-krb5-2
-      - name: Build standalone executable
+          sudo apt-get install -y \
+            python3-venv libpython3.12 binutils file \
+            libglib2.0-0 libgl1 libegl1 libopengl0 \
+            libxkbcommon0 libdbus-1-3 libfontconfig1 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 \
+            libxcb-image0 libxcb-render-util0 \
+            libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+            libxrender1 libxi6 libxrandr2 libsm6 libice6 \
+            libgssapi-krb5-2 libpulse0
+      - name: Build with verified packaging tools
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
         run: |
+          set -euo pipefail
           python3 -m venv /tmp/obs-buildenv
-          /tmp/obs-buildenv/bin/pip install pyinstaller==6.22.3 PySide6-Essentials==6.12.0 PySide6-Addons==6.12.0 psutil==7.2.2
-          curl -fL --retry 3 -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          /tmp/obs-buildenv/bin/pip install \
+            pyinstaller==6.22.3 PySide6-Essentials==6.12.0 \
+            PySide6-Addons==6.12.0 psutil==7.2.2
+          curl -fL --retry 3 -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fL --retry 3 -o /tmp/appimage-runtime \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool' | sha256sum -c -
+          echo '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  /tmp/appimage-runtime' | sha256sum -c -
           chmod +x /tmp/appimagetool
-          /tmp/obs-buildenv/bin/python tools/build_appimage.py --appimagetool /tmp/appimagetool --work /tmp/obs-appimage
-      - name: Test bundled runtime and themes
+          test ! -e "dist/$IMAGE"
+          /tmp/obs-buildenv/bin/python tools/build_appimage.py \
+            --appimagetool /tmp/appimagetool \
+            --runtime-file /tmp/appimage-runtime --work /tmp/obs-appimage
+          test -s "dist/$IMAGE"
+      - name: Validate runtime and six themes
         env:
           QT_QPA_PLATFORM: offscreen
+          VERSION: ${{ steps.meta.outputs.version }}
+          IMAGE: ${{ steps.meta.outputs.image }}
         run: |
+          set -euo pipefail
           /tmp/obs-buildenv/bin/python -m unittest discover -s tests
-          dist/Observatory-0.25.0-x86_64.AppImage --appimage-extract-and-run --version
+          binary="$PWD/dist/$IMAGE"
+          actual="$("$binary" --appimage-extract-and-run --version)"
+          test "$actual" = "Observatory $VERSION"
           for theme in modern receiver atlas process-orbit isobar meridian; do
-            dist/Observatory-0.25.0-x86_64.AppImage --appimage-extract-and-run --profile "/tmp/smoke-$theme" --theme "$theme" --renderer software --window-size 1200x1000 --smoke
+            timeout 60s "$binary" --appimage-extract-and-run \
+              --profile "$RUNNER_TEMP/smoke-$theme" --theme "$theme" \
+              --renderer software --window-size 1200x1000 --smoke \
+              > "$RUNNER_TEMP/smoke-$theme.json"
+            python3 - "$RUNNER_TEMP/smoke-$theme.json" <<'PY'
+          import json
+          import sys
+          from tools.appimage_checks import validate_smoke
+          with open(sys.argv[1]) as stream:
+              validate_smoke(json.load(stream))
+          PY
           done
-      - name: Publish AppImage and checksum to existing release
+      - name: Generate and verify checksum
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "$IMAGE" > "$IMAGE.sha256"
+          sha256sum -c "$IMAGE.sha256"
+      - name: Retain tested candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.meta.outputs.artifact }}
+          path: |
+            dist/${{ steps.meta.outputs.image }}
+            dist/${{ steps.meta.outputs.image }}.sha256
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 14
+
+  stage-release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    environment: appimage-release
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      IMAGE: ${{ needs.build.outputs.image }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: release-assets
+      - name: Verify tag and candidate
+        run: |
+          set -euo pipefail
+          test "$TAG" = "v$VERSION"
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+          # This job never executes the downloaded binary or repository scripts.
+          cd release-assets
+          test -s "$IMAGE"
+          test -s "$IMAGE.sha256"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          image = os.environ['IMAGE']
+          files = list(Path('.').iterdir())
+          if {p.name for p in files} != {image, image + '.sha256'}:
+              raise SystemExit('Unexpected candidate files')
+          if any(p.is_symlink() or not p.is_file() for p in files):
+              raise SystemExit('Unsafe candidate files')
+          text = Path(image + '.sha256').read_text()
+          if not re.fullmatch(r'[0-9a-f]{64}  ' + re.escape(image) + r'\n', text):
+              raise SystemExit('Unexpected checksum manifest')
+          PY
+          sha256sum -c "$IMAGE.sha256"
+      - name: Stage assets without replacement
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd dist
-          sha256sum Observatory-0.25.0-x86_64.AppImage > Observatory-0.25.0-x86_64.AppImage.sha256
-          gh release upload v0.25.0 Observatory-0.25.0-x86_64.AppImage Observatory-0.25.0-x86_64.AppImage.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --json tagName,isDraft,assets > "$RUNNER_TEMP/release.json"; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --draft --title "Observatory $VERSION" \
+              --notes 'Validated AppImage candidate; release notes pending.'
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --json tagName,isDraft,assets > "$RUNNER_TEMP/release.json"
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          with open(os.environ['RUNNER_TEMP'] + '/release.json') as stream:
+              release = json.load(stream)
+          if release['tagName'] != os.environ['TAG'] or not release['isDraft']:
+              raise SystemExit('Only the matching draft may receive assets')
+          expected = {os.environ['IMAGE'], os.environ['IMAGE'] + '.sha256'}
+          if expected & {asset['name'] for asset in release['assets']}:
+              raise SystemExit('Asset exists; refusing replacement')
+          PY
+          gh release upload "$TAG" "release-assets/$IMAGE" \
+            "release-assets/$IMAGE.sha256" --repo "$GITHUB_REPOSITORY"
