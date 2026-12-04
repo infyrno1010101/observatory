@@ -1188,6 +1188,9 @@ def main():
 
     if args.renderer == 'auto':
         window.sceneGraphError.connect(retry_with_software, Qt.ConnectionType.QueuedConnection)
+        # Fault injection is limited to smoke mode so CI can exercise frozen re-exec.
+        if args.smoke and os.environ.get('OBSERVATORY_TEST_RENDERER_RETRY')=='1':
+            QTimer.singleShot(50,lambda:retry_with_software(None,'injected smoke-test failure'))
 
     window.setProperty('layoutPreset', prefs['layoutPreset'])
     window.setProperty('sortMode', prefs['sortMode'])

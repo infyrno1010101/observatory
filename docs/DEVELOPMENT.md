@@ -371,3 +371,5 @@ QT_QPA_PLATFORM=offscreen python main.py --theme isobar --renderer software --wi
 A Wayland/OpenGL run at 1440×1040 in Smooth mode filled all 120 samples with live telemetry, then averaged 5.66% of one CPU core over 35 seconds (5-second windows 5.2–6.4%). This was a short regression check on the reference desktop, not a long-duration performance guarantee. Window swap count includes other telemetry repaints and is not a field-animation FPS measurement.
 
 An independent 25-second counter check measured 58.8 ring updates/s on Wayland/OpenGL with the existing 17 ms Smooth timer. No animation cadence was reduced. Clearing alert history also removes managed evidence files.
+
+CI also injects a renderer failure only in smoke mode (`OBSERVATORY_TEST_RENDERER_RETRY=1`) and checks that the frozen AppImage re-executes successfully with software rendering. The injected test does not claim to reproduce a real driver failure.

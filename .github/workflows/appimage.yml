@@ -105,6 +105,24 @@ jobs:
               validate_smoke(json.load(stream))
           PY
           done
+      - name: Verify frozen renderer recovery
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+          OBSERVATORY_TEST_RENDERER_RETRY: '1'
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          set -euo pipefail
+          timeout 60s "dist/$IMAGE" --appimage-extract-and-run \
+            --renderer auto --theme process-orbit --no-preferences --smoke \
+            > "$RUNNER_TEMP/renderer-recovery.json"
+          python3 - "$RUNNER_TEMP/renderer-recovery.json" <<'PYTEST'
+          import json
+          import sys
+          from tools.appimage_checks import validate_smoke
+          with open(sys.argv[1]) as stream:
+              validate_smoke(json.load(stream))
+          PYTEST
       - name: Generate and verify checksum
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
