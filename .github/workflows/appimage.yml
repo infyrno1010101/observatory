@@ -93,16 +93,22 @@ jobs:
           actual="$("$binary" --appimage-extract-and-run --version)"
           test "$actual" = "Observatory $VERSION"
           for theme in $(/tmp/obs-buildenv/bin/python -c 'from theme_packages import BUNDLED; print(" ".join(BUNDLED))'); do
-            timeout 60s "$binary" --appimage-extract-and-run \
+            printf 'Validating theme: %s\n' "$theme"
+            if ! timeout 60s "$binary" --appimage-extract-and-run \
               --profile "$RUNNER_TEMP/smoke-$theme" --theme "$theme" \
               --renderer software --window-size 1200x1000 --smoke \
-              > "$RUNNER_TEMP/smoke-$theme.json"
+              > "$RUNNER_TEMP/smoke-$theme.json"; then
+              cat "$RUNNER_TEMP/smoke-$theme.json"
+              exit 1
+            fi
             python3 - "$RUNNER_TEMP/smoke-$theme.json" <<'PY'
           import json
           import sys
           from tools.appimage_checks import validate_smoke
           with open(sys.argv[1]) as stream:
-              validate_smoke(json.load(stream))
+              result = json.load(stream)
+          print(json.dumps(result))
+          validate_smoke(result)
           PY
           done
       - name: Verify frozen renderer recovery
