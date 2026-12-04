@@ -73,7 +73,7 @@ Item {
     }
     Shortcut {
         sequence: "Space"; context: Qt.ApplicationShortcut; autoRepeat:false
-        enabled: !host.settingsOpen && !(deckView.focusedScope && deckView.focusedScope.activeFocus) && !themePicker.activeFocus && !themePicker.popup.visible && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus
+        enabled: !host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !(deckView.focusedScope && deckView.focusedScope.activeFocus) && !themePicker.activeFocus && !themePicker.popup.visible && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus
         onActivated: monitor.toggleHold()
     }
     Shortcut { sequence:"Alt+1";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(0) }
@@ -93,7 +93,7 @@ Item {
     component Action: Button {
         id:button
         property bool leftAligned:false
-        Keys.onShortcutOverride:event=>{if(event.key===Qt.Key_Space || event.key===Qt.Key_Return || event.key===Qt.Key_Enter)event.accepted=true}
+        Keys.onShortcutOverride:event=>{if(event.key===Qt.Key_Return || event.key===Qt.Key_Enter)event.accepted=true}
         Keys.onReturnPressed:button.clicked()
         Keys.onEnterPressed:button.clicked()
         padding:9

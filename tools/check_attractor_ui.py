@@ -61,6 +61,11 @@ def check():
   assert not timer.property('running');revision=m.portrait.revision;m.inspect(60);assert m.portrait.revision==revision
   m.replay=None;m.frozen=None;m.frozen_samples=None;m.publish();QMetaObject.invokeMethod(w,'scrollToTop');QTest.qWait(100)
   QMetaObject.invokeMethod(w,'scrollToWorkloads');QTest.qWait(100);assert not timer.property('running'),'off viewport timer'
+  # Model refresh can transfer ListView focus into its button delegate on Qt 6.12.0.
+  # Space remains global here; Enter continues to activate the focused row.
+  find('processList').forceActiveFocus();QTest.keyClick(w,Qt.Key_Space);QTest.qWait(40);assert m.frozen is not None
+  m.inspect(0);QTest.keyClick(w,Qt.Key_Space);QTest.qWait(40);assert m.frozen is None
+
   QMetaObject.invokeMethod(w,'scrollToTop');QTest.qWait(60)
   for theme in ['meridian','attractor','process-orbit','attractor']:
    m.setTheme(theme);QTest.qWait(100)
