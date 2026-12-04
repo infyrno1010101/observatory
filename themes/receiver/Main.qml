@@ -164,7 +164,7 @@ Item {
                             Rectangle { z:-1;anchors.fill:parent;color:'#17231a';radius:3;border.width:2;border.color:'#6a7863';Rectangle { x:2;y:2;width:parent.width-4;height:2;color:'#08130a' } }
                             delegate:ItemDelegate { id:row;required property var record;required property int index;objectName:'processRow'+index;width:ListView.view.width;height:deck.compact ? 32:40
                                 onClicked:deck.choose(record)
-                                Accessible.name:record.name+', CPU '+record.cpu+' percent'
+                                Accessible.name:record.name+', CPU '+(typeof record.cpu==='number' ? record.cpu+' percent of machine capacity':'unavailable until a counter baseline exists')
                                 background:Rectangle { radius:2;color:deck.selected && deck.selected.pid===row.record.pid && deck.selected.started===row.record.started ? '#34472d':row.hovered ? '#293c26':'transparent';border.width:row.activeFocus ? 1:0;border.color:deck.colors.accent }
                                 contentItem:RowLayout { spacing:6
                                     Readout { color:'#d0ddb3';text:row.record.name+(deck.viewMode===1 ? ' · '+row.record.count:'');Layout.fillWidth:true;elide:Text.ElideRight;font.pixelSize:12 }

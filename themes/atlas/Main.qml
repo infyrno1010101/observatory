@@ -395,7 +395,7 @@ Item {
                                 ScrollBar.vertical:ScrollBar {}
                                 delegate:ItemDelegate { id:processRow;required property var record;required property int index;objectName:'processRow'+index;width:ListView.view.width;height:win.compact ? 32:42
                                     onClicked:{win.choose(record);processList.currentIndex=index}
-                                    Accessible.name:record.name+', CPU '+record.cpu+' percent'
+                                    Accessible.name:record.name+', CPU '+(typeof record.cpu==='number' ? record.cpu+' percent of machine capacity':'unavailable until a counter baseline exists')
                                     background:Rectangle { radius:4;color:win.selected && win.selected.pid===processRow.record.pid && win.selected.started===processRow.record.started ? win.paletteData.raised:processRow.hovered ? win.paletteData.background:processRow.index%2===0 ? '#0c1726':'transparent';border.width:processRow.activeFocus ? 1:0;border.color:win.accent
                                         Rectangle { width:2;anchors.top:parent.top;anchors.bottom:parent.bottom;anchors.margins:5;color:win.accent;visible:win.selected && win.selected.pid===processRow.record.pid && win.selected.started===processRow.record.started }
                                     }

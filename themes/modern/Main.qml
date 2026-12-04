@@ -341,7 +341,7 @@ Item {
                                 ScrollBar.vertical:ScrollBar {}
                                 delegate:ItemDelegate { id:processRow;required property var record;required property int index;objectName:'processRow'+index;width:ListView.view.width;height:win.compact ? 32:42
                                     onClicked:{win.choose(record);processList.currentIndex=index}
-                                    Accessible.name:record.name+', CPU '+record.cpu+' percent'
+                                    Accessible.name:record.name+', CPU '+(typeof record.cpu==='number' ? record.cpu+' percent of machine capacity':'unavailable until a counter baseline exists')
                                     background:Rectangle { radius:4;color:win.selected && win.selected.pid===processRow.record.pid && win.selected.started===processRow.record.started ? win.paletteData.raised:processRow.hovered ? win.paletteData.background:processRow.index%2===0 ? '#0c1726':'transparent';border.width:processRow.activeFocus ? 1:0;border.color:win.accent
                                         Rectangle { width:2;anchors.top:parent.top;anchors.bottom:parent.bottom;anchors.margins:5;color:win.accent;visible:win.selected && win.selected.pid===processRow.record.pid && win.selected.started===processRow.record.started }
                                     }
@@ -350,7 +350,7 @@ Item {
                                         Text { text:processRow.record.pid;color:win.muted;font.pixelSize:11;Layout.preferredWidth:52 }
                                         Item { Layout.preferredWidth:60;Layout.fillHeight:true
                                             Text { anchors.verticalCenter:parent.verticalCenter;text:(typeof processRow.record.cpu==='number' ? processRow.record.cpu.toFixed(1)+'%':'—');color:win.accent;font.family:'monospace';font.pixelSize:12 }
-                                            Rectangle { anchors.bottom:parent.bottom;anchors.bottomMargin:1;height:1;width:52;color:win.paletteData.line;Rectangle { height:1;width:parent.width*Math.max(0,Math.min(100,processRow.record.cpu))/100;color:win.accent } }
+                                            Rectangle { anchors.bottom:parent.bottom;anchors.bottomMargin:1;height:1;width:52;color:win.paletteData.line;Rectangle { height:1;width:parent.width*Math.max(0,Math.min(100,typeof processRow.record.cpu==='number' ? processRow.record.cpu:0))/100;color:win.accent } }
                                         }
                                         Text { text:processRow.record.memory.toFixed(1);color:win.ink;font.family:'monospace';font.pixelSize:12;Layout.preferredWidth:72 }
                                         Text { text:win.numberOrDash(processRow.record.gpuMemory,'');color:win.paletteData.secondary;font.family:'monospace';font.pixelSize:12;Layout.preferredWidth:72 }
