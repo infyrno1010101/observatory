@@ -2,6 +2,14 @@ import QtQuick
 
 Canvas {
     id: trace
+    readonly property real maxTimeGap: {
+        var gaps=[]
+        for(var i=1;i<times.length;i++) if(times[i]>times[i-1]) gaps.push(times[i]-times[i-1])
+        gaps.sort((a,b)=>a-b)
+        return gaps.length ? Math.min(5,Math.max(1,gaps[Math.floor((gaps.length-1)/2)]))*2.5 : 3.75
+    }
+    function timeGap(index) { return index>0 && times[index]-times[index-1]>maxTimeGap }
+
     property int paintCount: 0
     property var values: []
     property var times: []
@@ -69,6 +77,7 @@ Canvas {
             c.fillStyle=wash
             var first=-1
             for(var sample=0;sample<=values.length;sample++){
+                if(timeGap(sample) && first>=0){c.lineTo(xAt(sample-1),bottom);c.closePath();c.fill();first=-1}
                 if(sample<values.length && typeof values[sample]==='number'){
                     var px=xAt(sample),py=bottom-Math.max(0,Math.min(scaleCeiling,values[sample]))/scaleCeiling*span
                     if(first<0){first=sample;c.beginPath();c.moveTo(px,bottom)}
@@ -79,6 +88,7 @@ Canvas {
         c.strokeStyle=tint;c.lineWidth=2;c.beginPath()
         var connected=false
         for(var i=0;i<values.length;i++){
+            if(timeGap(i))connected=false
             if(typeof values[i] !== 'number'){connected=false;continue}
             var x=xAt(i),y=bottom-Math.max(0,Math.min(scaleCeiling,values[i]))/scaleCeiling*span
             if(connected)c.lineTo(x,y);else c.moveTo(x,y)

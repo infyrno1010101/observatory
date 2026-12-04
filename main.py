@@ -34,6 +34,8 @@ from alerts import AlertEngine, RULES
 import theme_packages
 from hardware import Hardware
 from io_sampler import IOSampler
+from pressure import PressureSampler, pressure_summary
+from evidence import EvidenceStore
 import alert_targets
 import temperature
 from process_details import inspect_process
@@ -149,6 +151,10 @@ class GPU:
             self.lib.nvmlShutdown()
 
 
+def software_retry_argv(executable, argv, frozen=False):
+    return [executable, *(argv[1:] if frozen else argv), '--renderer', 'software']
+
+
 class Collector(QThread):
     # Snapshots are immutable after emission. Preserve Python objects across this
     # queued connection instead of converting the entire tree to/from QVariant.
@@ -170,6 +176,7 @@ class Collector(QThread):
         processes = ProcfsProcessSampler()
         hardware = Hardware()
         io = IOSampler()
+        pressure = PressureSampler()
         psutil.cpu_percent(percpu=True)
         detail_identity=None;detail_time=0
         try:
@@ -183,7 +190,7 @@ class Collector(QThread):
                     cores = psutil.cpu_percent(percpu=True)
                     memory = psutil.virtual_memory()
                     rows = processes.sample(len(cores), now)
-                    rows.sort(key=lambda row: (row['cpu'], row['memory']), reverse=True)
+                    rows.sort(key=lambda row: (row['cpu'] if row['cpu'] is not None else -1, row['memory']), reverse=True)
                     gpu_samples=gpu.sample_all()
                     gpu_sample=gpu_samples[0] if gpu_samples else gpu.sample()
                     per_gpu_memory=[g['processMemory'] for g in gpu_samples]
@@ -206,19 +213,21 @@ class Collector(QThread):
                     own_process = next((row for row in rows if row['pid'] == os.getpid()), None)
                     observer = {key: own_process[key] for key in ('cpu','memory','gpuMemory')} if own_process else {}
                     families = process_families(rows)
-                    disk = psutil.disk_usage('/')
+                    try:disk = psutil.disk_usage('/')
+                    except (OSError,psutil.Error):disk=None
                     io_sample = io.sample()
                     self.sampled.emit({'time': time.strftime('%H:%M:%S'), 'monotonic': now,
                         'cpu': round(sum(cores) / max(1, len(cores)), 1), 'cores': cores,
                         'memory': round(memory.percent, 1), 'memoryUsed': round((memory.total - memory.available) / 2**30, 1),
                         'memoryAvailable':round(memory.available / 2**30,1),'memoryTotal': round(memory.total / 2**30, 1), 'gpu': gpu_sample, 'gpus':gpu_samples,
-                        **hardware.sample(cores),**io_sample,'alertProcesses':rows,
+                        **hardware.sample(cores),**io_sample,'pressure':pressure.sample(),'alertProcesses':rows,
                         'rx': io.aggregate_rate(io_sample['interfaces'],'rxRate'),
                         'tx': io.aggregate_rate(io_sample['interfaces'],'txRate'),
-                        'disk': 100-disk.free/disk.total*100 if disk.total else 0., 'processCount': len(rows), 'processes': rows[:100],
+                        'disk': 100-disk.free/disk.total*100 if disk is not None and disk.total else None, 'processCount': len(rows), 'processes': rows[:100],
                         'families': families[:100], 'familyCount': len(families),
                         'gpuProcesses': sorted(gpu_rows, key=lambda row: row['gpuMemory'], reverse=True)[:100],
-                        'observer': observer,
+                        'observer': observer, 'sampleInterval':self.sample_wait_steps/10,
+                        'collectionSeconds':time.monotonic()-now,
                         'error': ''})
                 except (psutil.Error, OSError) as error:
                     self.sampled.emit({'error': str(error)})
@@ -233,6 +242,7 @@ class Collector(QThread):
 class Monitor(QObject):
     changed = Signal()
     alertsChanged = Signal()
+    freshnessChanged = Signal()
     themesChanged = Signal()
     activeThemeChanged = Signal()
     terrainRevisionChanged = Signal()
@@ -248,6 +258,7 @@ class Monitor(QObject):
         super().__init__()
         self.alerts=AlertEngine()
         self.alerts.on_event=self.alertRaised.emit
+        self.alerts.capture=self.captureAlertEvidence
         self.temperature_unit='C'
         self.startup_hidden=False
         self.startup=None
@@ -268,6 +279,11 @@ class Monitor(QObject):
         self.position = 0
         self.frozen_samples = None
         self.collection_error = ''
+        self.last_received=None;self.sample_interval=1.;self._alert_sample=None
+        self._evidence_time=None;self._evidence_id=None
+        self.evidence=EvidenceStore((USER_PATHS.events.parent if USER_PATHS else ROOT/'artifacts')/'alert-evidence')
+        self.freshness_timer=QTimer(self);self.freshness_timer.setInterval(1000)
+        self.freshness_timer.timeout.connect(self.freshnessChanged.emit);self.freshness_timer.start()
         self.live_processes=[];self.pins=[];self.process_details={}
         self.selection = None
         self.view_mode = 0
@@ -299,6 +315,7 @@ class Monitor(QObject):
         return self.replay['samples'][self.position] if self.replay is not None else self.frozen if self.frozen is not None else self.current
 
     def publish(self):
+        self.freshnessChanged.emit()
         self.invalidate()
         self.changed.emit()
         self.investigationChanged.emit()
@@ -401,6 +418,7 @@ class Monitor(QObject):
                       historyEnd=samples[-1]['time'] if samples else '',
                       collectionError='' if self.replay is not None else self.collection_error, temperatureUnit=self.temperature_unit, theme=self.theme_data)
         if not orbit_only:
+            result['pressureSummary']=pressure_summary(result.get('pressure',{}))
             result.update(ioHistory=io_history(samples), ioDevices=io_devices(samples),
                       memoryTotalMiBHistory=[s['memoryTotal']*1024 if type(s.get('memoryTotal')) in (int,float) else None for s in samples],
                       coreHistory=core_history(samples),
@@ -413,11 +431,11 @@ class Monitor(QObject):
             position = result['position']
             prior = samples[position - 1].get('families', []) if position > 0 else []
             previous_cpu = {(row['pid'], row['started']): row['cpu'] for row in prior}
-            ranked = sorted(families, key=lambda row: row['cpu'], reverse=True)[:8]
+            ranked = sorted((row for row in families if row.get('cpu') is not None), key=lambda row: row['cpu'], reverse=True)[:8]
             result['orbitWorkloads'] = {
-                'total': sum(row['cpu'] for row in families),
+                'total': sum(row['cpu'] for row in families if row.get('cpu') is not None),
                 'count': len(families),
-                'previousTotal': sum(row['cpu'] for row in prior) if prior else None,
+                'previousTotal': sum(row['cpu'] for row in prior if row.get('cpu') is not None) if any(row.get('cpu') is not None for row in prior) else None,
                 'rows': [
                     dict(display_record(row), previousCpu=previous_cpu.get((row['pid'], row['started'])))
                     for row in ranked
@@ -480,7 +498,9 @@ class Monitor(QObject):
             self.alert_catalog_sample = sample
             self.alert_targets = None
             self.alertTargetsChanged.emit()
+        self._alert_sample=sample
         if self.alerts.evaluate(sample):self.alertsChanged.emit()
+        self._alert_sample=None
         if not sample.get('error'):
             self.live_processes=sample.get('alertProcesses',sample.get('processes',[]))
             pinned=[dict(row) for row in self.live_processes if any(row['pid']==p['pid'] and row['started']==p['started'] for p in self.pins)]
@@ -492,10 +512,46 @@ class Monitor(QObject):
         else:
             self.collection_error = ''
             self.current = sample
+            self.last_received=time.monotonic()-max(0,sample.get('collectionSeconds',0))
+            self.sample_interval=sample.get('sampleInterval',self.sample_interval)
             self.history.append(sample)
         if self.replay is None and (self.frozen is None or previous_error != self.collection_error):
             self.publish()
         else:self.investigationChanged.emit()
+
+    @Property('QVariantMap', notify=freshnessChanged)
+    def freshness(self):
+        age=max(0,time.monotonic()-self.last_received) if self.last_received is not None else None
+        mode='REPLAY' if self.replay is not None else 'HOLD' if self.frozen is not None else 'LIVE'
+        stale=mode=='LIVE' and (bool(self.collection_error) or age is None or age>3*self.sample_interval)
+        return {'age':age,'mode':mode,'stale':stale,'error':self.collection_error,
+                'label':(mode+' · '+str(self.visibleSample().get('time','selected sample'))) if mode!='LIVE' else ('WAITING' if age is None else ('STALE' if stale else 'LIVE')+' · '+str(round(age,1))+' s ago')}
+
+    def captureAlertEvidence(self, context):
+        sample=self._alert_sample
+        if not sample or sample.get('error'):return None
+        samples=list(self.history)
+        if not samples or sample['monotonic']>samples[-1]['monotonic']:samples.append(sample)
+        try:
+            if sample['monotonic']!=self._evidence_time:
+                self._evidence_id=self.evidence.capture(samples)
+                self._evidence_time=sample['monotonic']
+            identity=self._evidence_id
+            return dict(context,id=identity,pressure=pressure_summary(sample.get('pressure',{})),
+                        families=[display_record(r) for r in sample.get('families',[])[:3]])
+        except (OSError,ValueError) as error:
+            self.alert_message='Could not capture alert evidence: '+str(error)
+            return None
+
+    @Slot(str)
+    def openAlertEvidence(self, identity):
+        try:
+            self.evidence.load(identity)
+            self.openRecording(self.evidence.path(identity))
+            self.inspect(len(self.replay['samples'])-1)
+        except (OSError,ValueError) as error:
+            self.alert_message='Evidence unavailable or expired: '+str(error)
+            self.alertsChanged.emit()
 
     @Slot()
     def toggleHold(self):
@@ -732,7 +788,10 @@ class Monitor(QObject):
 
     @Slot()
     def clearAlertHistory(self):
-        try:self.alerts.clear()
+        try:
+            self.evidence.clear()
+            self._evidence_time=None;self._evidence_id=None
+            self.alerts.clear()
         except OSError as error:self.alerts.error=str(error)
         self.alertsChanged.emit()
 
@@ -806,7 +865,7 @@ class Monitor(QObject):
         parent=next((r for r in self.live_processes if row and r['pid']==row.get('ppid') and r['started']<=row['started']),None)
         children=[display_record(r) for r in self.live_processes if row and r.get('ppid')==row['pid'] and r['started']>=row['started']][:200]
         details=self.process_details if live else {}
-        return {'cpuOneCore':row.get('cpuOneCore',row['cpu']*max(1,len(self.current.get('cores',[])))) if row else None,'collectionError':self.collection_error,'live':live,'process':identity.get('kind')=='process','row':display_record(row) if row else {},'details':details,
+        return {'cpuOneCore':row.get('cpuOneCore',row['cpu']*max(1,len(self.current.get('cores',[]))) if row.get('cpu') is not None else None) if row else None,'collectionError':self.collection_error,'live':live,'process':identity.get('kind')=='process','row':display_record(row) if row else {},'details':details,
                 'uptime':max(0,int(time.time()-row['started'])) if row else None,'parent':display_record(parent) if parent else {},'children':children,
                 'pinned':self.replay is None and any(p['pid']==identity.get('pid') and p['started']==identity.get('started') for p in self.pins),
                 'pins':[dict(p,alive=any(r['pid']==p['pid'] and r['started']==p['started'] for r in self.live_processes)) for p in self.pins],
@@ -944,7 +1003,7 @@ def terminal(theme='modern', view='families', replay_path=None, temperature_unit
         for row in s['families' if view == 'families' else 'gpuProcesses' if view == 'gpu' else 'processes'][:max(0,height-12)]:
             gpu_memory = 'N/A' if row.get('gpuMemory') is None else str(row['gpuMemory'])
             label = row['name'] + (' / '+str(row['count']) if 'count' in row else '')
-            lines.append(f"{row['pid']:>7}  {label[:30]:<30} {row['cpu']:>8.1f} {row['memory']:>10.1f} {gpu_memory:>9}")
+            lines.append(f"{row['pid']:>7}  {label[:30]:<30} {str(row['cpu']) if row['cpu'] is not None else '—':>8} {row['memory']:>10.1f} {gpu_memory:>9}")
         lines += ['', 'Read-only prototype / CPU normalized to machine capacity / Ctrl+C exit']
         print(('\x1b[H\x1b[2J' if tty else '') + '\n'.join(line[:width] for line in lines), flush=True)
         if not tty:
@@ -1093,6 +1152,7 @@ def main():
     signal.signal(signal.SIGINT,lambda *_:monitor.quitApplication())
     monitor.alerts=AlertEngine(prefs['alerts'],(args.preferences.parent/'events.json' if custom_preferences else USER_PATHS.events) if persist_preferences else None)
     monitor.alerts.on_event=monitor.alertRaised.emit
+    monitor.alerts.capture=monitor.captureAlertEvidence
     monitor.setTemperatureUnit(args.temperature_unit)
     monitor.notifier.enabled=persist_preferences
     monitor.notifier.configure(prefs['delivery'])
@@ -1326,6 +1386,8 @@ def main():
                     else:
                         monitor.toggleHold()
                     QTest.qWait(40)
+                QMetaObject.invokeMethod(window, 'scrollToOverview')
+                QTest.qWait(120)
                 chart = visual_item('overviewTrace')
                 if chart and monitor.visibleSamples():
                     was_replay = monitor.replay is not None
@@ -1354,7 +1416,7 @@ def main():
         QTimer.singleShot(3500, finish)
     status = app.exec()
     if renderer_failed:
-        os.execv(sys.executable, [sys.executable, *sys.argv, '--renderer', 'software'])
+        os.execv(sys.executable, software_retry_argv(sys.executable, sys.argv, getattr(sys, 'frozen', False)))
     return status
 
 

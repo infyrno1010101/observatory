@@ -159,7 +159,7 @@ def run_terminal(collector_type, monitor_type, theme='modern', initial_view='fam
             start = max(0,selected-visible+1)
             for index, row in enumerate(rows[start:start+visible], start):
                 name = row['name'] + (' / '+str(row['count']) if 'count' in row else '')
-                line = f"{row['pid']:>7}  {name[:25]:<25} {row['cpu']:>6.1f} {row['memory']:>9.1f} {value(row.get('gpuMemory')):>9}"
+                line = f"{row['pid']:>7}  {name[:25]:<25} {value(row.get('cpu')):>6} {row['memory']:>9.1f} {value(row.get('gpuMemory')):>9}"
                 write(9+index-start,1,line,curses.A_REVERSE if index == selected else 0)
             if mode == 4:
                 # A bounded device viewport; j/k scrolls all interfaces and mounts.

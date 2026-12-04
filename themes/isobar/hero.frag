@@ -31,12 +31,12 @@ void main() {
     color+=bone*coreLine*.09;
     color+=vec3(1.,.22,.10)*smoothstep(.86,.97,h)*.35;
     float water=1.-smoothstep(ub.memoryLoad-.02,ub.memoryLoad+.02,h);
-    color=mix(color,vec3(.13,.26,.36),water*.24);
+    color=mix(color,vec3(.13,.26,.36),water*.24*step(0.,ub.memoryLoad));
     float shore=exp(-pow((h-ub.memoryLoad)/.012,2.));
-    color+=vec3(.56,.72,.82)*shore*.6;
+    color+=vec3(.56,.72,.82)*shore*.6*step(0.,ub.memoryLoad);
     color+=bone*front*(.10+ub.cpuLoad*.2+sweep*.12);
     float weather=pow(.5+.5*sin(uv.x*9.-ub.phase*.6),18.);
-    color+=vec3(.39,.29,.72)*weather*ub.gpuLoad*(1.-terrain.z)*.35;
+    color+=vec3(.39,.29,.72)*weather*max(0.,ub.gpuLoad)*(1.-terrain.z)*.35;
     float fog=.48+.52*terrain.z;
     float edgeFade=smoothstep(0.,.04,uv.x)*(1.-smoothstep(.96,1.,uv.x));
     float alpha=(.70+.3*terrain.z)*edgeFade;

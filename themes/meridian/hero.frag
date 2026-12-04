@@ -45,11 +45,11 @@ void main() {
     float scan=pow(wave,18.);
     float ripples=.5+.5*sin(y*170.+x*29.-t*7.);
     color+=vec3(.35,.75,1.)*body*(.055+.09*ub.cpuLoad+.17*scan);
-    color+=vec3(1.,.5,.16)*body*pow(max(0.,x/width),3.)*(.025+ub.gpuLoad*.13*ripples);
+    color+=vec3(1.,.5,.16)*body*pow(max(0.,x/width),3.)*step(0.,ub.gpuLoad)*(.025+max(0.,ub.gpuLoad)*.13*ripples);
     // The memory floor is directly positioned by used physical RAM.
     float floorY=h-2.*h*ub.memoryLoad;
-    color+=vec3(1.,.23,.57)*body*(glow(y-floorY,.002)*.9+glow(y-floorY,.018)*.18);
-    color+=vec3(.61,.25,.75)*body*step(floorY,y)*.035;
+    color+=vec3(1.,.23,.57)*body*((glow(y-floorY,.002)*.9+glow(y-floorY,.018)*.18)*step(0.,ub.memoryLoad));
+    color+=vec3(.61,.25,.75)*body*step(floorY,y)*.035*step(0.,ub.memoryLoad);
     float edgeY=abs(y)-h;
     color+=vec3(.7,.89,1.)*glow(edgeY,.0015)*step(abs(x),width);
     // Optical reflection and the base docking ellipse.

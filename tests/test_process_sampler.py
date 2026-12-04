@@ -41,7 +41,7 @@ class ProcessSamplerTests(unittest.TestCase):
         original=current[0]
         current[0]=FakeProcess()  # Same identity, a new iterator wrapper.
         second=sampler.sample(4,1)
-        self.assertEqual(first[0]['cpu'],0.)
+        self.assertIsNone(first[0]['cpu'])
         self.assertEqual(second[0]['cpu'],20.)
         self.assertEqual(second[0]['memory'],20.)
         self.assertEqual(original.events[0],'identity/ppid')
@@ -99,14 +99,14 @@ class ProcfsProcessSamplerTests(unittest.TestCase):
 
             (process / 'status').write_text('Name: worker\nUid:\t1000\t1001\n')
             write_stat(300, 0)
-            self.assertEqual(sampler.sample(4, 1)[0]['cpu'], 0)
+            self.assertIsNone(sampler.sample(4, 1)[0]['cpu'])
             write_stat(300, sampler.ticks)
             row = sampler.sample(4, 2)[0]
             self.assertEqual((row['name'], row['ppid'], row['user']), ('worker ) name', 17, '1000'))
             self.assertEqual(row['cpu'], 25)
             self.assertEqual(row['memory'], round(1024 * sampler.page_mib, 1))
             write_stat(900, 0)
-            self.assertEqual(sampler.sample(4, 3)[0]['cpu'], 0)
+            self.assertIsNone(sampler.sample(4, 3)[0]['cpu'])
 
     def test_creation_time_matches_psutil_for_inspection(self):
         row = next(row for row in ProcfsProcessSampler().sample(1) if row['pid'] == os.getpid())

@@ -57,7 +57,7 @@ class AlertEngine:
     def __init__(self, config=None, path=None):
         self.config=clean_config(config);self.path=Path(path) if path else None
         self.temperature_unit='C'
-        self.on_event=None;self.last_time=None;self.pending={};self.active={};self.events=deque(maxlen=500);self.unread=0;self.error=''
+        self.on_event=None;self.capture=None;self.last_time=None;self.pending={};self.active={};self.events=deque(maxlen=500);self.unread=0;self.error=''
         if self.path:
             try:
                 if self.path.stat().st_size>1024*1024:raise ValueError('Event file exceeds 1 MiB')
@@ -65,12 +65,20 @@ class AlertEngine:
                 if isinstance(rows,list):
                     for event in rows[-500:]:
                         if isinstance(event,dict) and all(isinstance(event.get(k),str) for k in ('time','kind','message')):
-                            self.events.append({k:event[k][:1000] for k in ('time','kind','message')})
+                            clean={k:event[k][:1000] for k in ('time','kind','message')}
+                            evidence=event.get('evidence')
+                            if isinstance(evidence,dict) and re.fullmatch(r'[0-9a-f]{32}',str(evidence.get('id',''))):
+                                clean['evidence']={'id':evidence['id']}
+                            self.events.append(clean)
             except (OSError,ValueError):pass
 
-    def record(self, kind, message):
+    def record(self, kind, message, context=None):
         self.events.append({'time':datetime.now().astimezone().isoformat(timespec='seconds'),'kind':kind,'message':message})
+        if kind=='triggered' and self.capture and context:
+            evidence=self.capture(context)
+            if evidence:self.events[-1]['evidence']=evidence
         self.unread=min(500,self.unread+1)
+        while len(json.dumps(list(self.events),ensure_ascii=True).encode())>1024*1024 and len(self.events)>1:self.events.popleft()
         if self.path:
             try:atomic_json(self.path,list(self.events));self.error=''
             except OSError as error:self.error='Could not save event history: '+str(error)
@@ -126,7 +134,8 @@ class AlertEngine:
                     self.active[key]=True;self.pending.pop(key,None)
                     measured=temperature.formatted(value,self.temperature_unit) if unit=='°C' else (f'{value:.3f}{unit}' if unit=='MiB/s' else f'{value:.1f}{unit}')
                     threshold=temperature.formatted(rule['threshold'],self.temperature_unit) if unit=='°C' else str(rule['threshold'])+unit
-                    self.record('triggered',f'{label} reached {measured} (threshold {threshold}, duration {rule["duration"]}s)');changed=True
+                    self.record('triggered',f'{label} reached {measured} (threshold {threshold}, duration {rule["duration"]}s)',
+                                {'rule':key,'value':value,'threshold':rule['threshold'],'duration':rule['duration']});changed=True
             else:self.pending.pop(key,None)
         return changed
 

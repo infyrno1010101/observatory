@@ -32,7 +32,7 @@ Item {
     property bool shaderFailed: false
     readonly property bool gpuField: gpuAvailable && !shaderFailed
     readonly property bool motion: visible && host.visible && host.visibility !== Window.Minimized &&
-        host.motionEnabled && host.atlasQuality > 0 && !host.settingsOpen && !s.held && !s.replaying
+        host.motionEnabled && host.atlasQuality > 0 && !host.settingsOpen && !monitor.freshness.stale && !s.held && !s.replaying
     readonly property int motionInterval: host.atlasQuality === 2 ? 17 : 50
     readonly property int viewMode: host.viewMode
     onViewModeChanged: monitor.setView(viewMode)
@@ -73,6 +73,7 @@ Item {
     }
     Rectangle { anchors.fill: parent; color: deckView.background }
     Timer {
+        objectName: "futureMotionTimer"
         interval: deckView.motionInterval
         repeat: true
         running: deckView.motion && deckView.gpuField && page.contentY < heroDeck.y + heroDeck.height
@@ -87,7 +88,7 @@ Item {
     Shortcut {
         sequence: "Space"
         context: Qt.ApplicationShortcut
-        enabled: !host.settingsOpen && !themePicker.activeFocus && !themePicker.popup.visible && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus
+        enabled: !host.settingsOpen && !monitor.freshness.stale && !themePicker.activeFocus && !themePicker.popup.visible && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus
         autoRepeat: false
         onActivated: monitor.toggleHold()
     }
@@ -106,7 +107,7 @@ Item {
     component Micro: Copy {
         color: deckView.muted
         font.family: "monospace"
-        font.pixelSize: 10
+        font.pixelSize: 11
         font.letterSpacing: .6
     }
     component Action: Button {
@@ -198,7 +199,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 4
                     Copy { text: deckView.title; font.family: "serif"; font.italic: true; font.pixelSize: deckView.small ? 29 : 40; font.letterSpacing: deckView.vertical ? 6 : 2; font.bold: !deckView.vertical }
-                    Micro { text: deckView.subtitle; font.pixelSize: 9 }
+                    Micro { text: deckView.subtitle; font.pixelSize: 11 }
                 }
                 Item { Layout.fillWidth: true }
                 Micro { visible: !deckView.small; text: "DESIGN / " + deckView.designer.toUpperCase(); color: deckView.secondary }
@@ -231,7 +232,7 @@ Item {
                 Layout.fillWidth: true
                 Micro { text: s.host || "—"; color: deckView.ink }
                 Rectangle { implicitWidth: 4; implicitHeight: 4; radius: 2; color: deckView.accent }
-                Micro { text: s.replaying ? "RECORDED SESSION" : s.held ? "HELD SAMPLE" : "LIVE TELEMETRY"; color: deckView.accent }
+                Micro { text: s.replaying ? "RECORDED SESSION" : s.held ? "HELD SAMPLE" : (monitor.freshness.stale ? "STALE TELEMETRY":"LIVE TELEMETRY"); color: deckView.accent }
                 Item { Layout.fillWidth: true }
                 Micro { text: (s.samples || 0) + " SAMPLES"; }
                 Micro { text: s.time || "—"; color: deckView.ink }
@@ -262,8 +263,8 @@ Item {
                             objectName: "futureShader"
                             readonly property real phase: deckView.phase
                             readonly property real cpuLoad: typeof s.cpu === "number" ? s.cpu / 100 : 0
-                            readonly property real gpuLoad: typeof gpu.util === "number" ? gpu.util / 100 : 0
-                            readonly property real memoryLoad: typeof s.memory === "number" ? s.memory / 100 : 0
+                            readonly property real gpuLoad: typeof gpu.util === "number" ? gpu.util / 100 : -1
+                            readonly property real memoryLoad: typeof s.memory === "number" ? s.memory / 100 : -1
                             readonly property vector2d fieldSize: Qt.vector2d(width, height)
                             readonly property real sampleCount: deckView.samples.length
                             readonly property real coreCount: deckView.s.coreCount || 0
@@ -279,29 +280,32 @@ Item {
                     Component {
                         id: fallbackComponent
                         Canvas {
+                            id: fallbackTerrain
+                            property var history: monitor.uiState.coreHistory || ({series:[]})
+                            onHistoryChanged: requestPaint()
                             onPaint: {
-                                var c = getContext("2d")
-                                c.reset()
-                                c.strokeStyle = deckView.accent
-                                c.lineWidth = 1
-                                var x = width / 2, y = height / 2
-                                c.beginPath()
-                                if (deckView.vertical) {
-                                    c.moveTo(x - 40, 30); c.lineTo(x + 40, 30); c.lineTo(x + 65, height - 40)
-                                    c.lineTo(x - 65, height - 40); c.closePath()
-                                    c.moveTo(x, 30); c.lineTo(x, height - 40)
-                                } else {
-                                    c.moveTo(30, y); c.lineTo(x, 30); c.lineTo(width - 30, y)
-                                    c.lineTo(x, height - 30); c.closePath()
+                                var c=getContext("2d");c.reset()
+                                var series=history.series || [];var count=Math.min(32,series.length)
+                                for(var core=0;core<count;core++) {
+                                    var values=series[core].values;var connected=false
+                                    c.strokeStyle=deckView.accent;c.globalAlpha=.3+.7*(core+1)/count;c.lineWidth=1;c.beginPath()
+                                    for(var i=0;i<values.length;i++) {
+                                        if(typeof values[i]!=="number"){connected=false;continue}
+                                        var x=20+(width-40)*i/Math.max(1,values.length-1)
+                                        var y=height*.2+core/Math.max(1,count-1)*height*.65-Math.sqrt(values[i]/100)*height*.16
+                                        if(connected)c.lineTo(x,y);else c.moveTo(x,y)
+                                        connected=true
+                                    }
+                                    c.stroke()
                                 }
-                                c.stroke()
+                                c.globalAlpha=1
                             }
                             onWidthChanged: requestPaint()
                             onHeightChanged: requestPaint()
                         }
                     }
                     Micro { x: 14; y: 13; text: "PER-CORE HISTORY / HEIGHT = √(MEASURED LOAD)"; color: deckView.accent }
-                    Micro { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 14; text: deckView.gpuField ? "GPU" : "STATIC"; color: deckView.muted }
+                    Micro { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 14; text: deckView.gpuField ? "GPU" : "SOFTWARE · MEASURED CORE TRACES"; color: deckView.muted }
                     Column {
                         x: 14
                         anchors.bottom: parent.bottom
@@ -309,7 +313,7 @@ Item {
                         spacing: 4
                         Micro { text: "CONTOURS · 10% STEPS   VERMILION · ABOVE 90%"; color: deckView.ink }
                         Micro { text: "BLUE WATERLINE · PHYSICAL RAM"; color: deckView.secondary }
-                        Micro { text: "LEFT–RIGHT · CORE IDENTITY   DEPTH · SAMPLE ORDER"; font.pixelSize: 8 }
+                        Micro { text: "LEFT–RIGHT · CORE IDENTITY   DEPTH · SAMPLE ORDER"; font.pixelSize: 11 }
                     }
                 }
 

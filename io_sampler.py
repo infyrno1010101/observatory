@@ -89,7 +89,7 @@ class IOSampler:
             if len(label)>600:label=label[:300]+'…'+label[-299:]
             volumes.append({'id':identity,'label':label,'device':partition.device,'mount':partition.mountpoint,
                             'total':usage.total,'used':usage.used,'free':usage.free,
-                            'freePercent':100*usage.free/usage.total if usage.total else 0.})
+                            'freePercent':100*usage.free/usage.total if usage.total else None})
             if len(volumes)>=512:break
         self.disks=disk_counts;self.disk_ids=disk_ids;self.interfaces=net_counts;self.disk_time=disk_time;self.net_time=net_time
         return {'disks':disks,'volumes':volumes,'interfaces':interfaces}

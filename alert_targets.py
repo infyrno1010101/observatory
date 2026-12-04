@@ -103,4 +103,5 @@ def reading(sample,target,metric):
     if metric=='rss':return sum(r['memory'] for r in matches)
     # Existing process rows are normalized to machine capacity. Convert to the
     # conventional per-logical-CPU scale for process-specific alert rules.
-    return sum(r.get('cpuOneCore',r['cpu']*max(1,len(sample.get('cores',[])))) for r in matches)
+    values=[r.get('cpuOneCore',r['cpu']*max(1,len(sample.get('cores',[]))) if r.get('cpu') is not None else None) for r in matches]
+    return sum(values) if all(v is not None for v in values) else None

@@ -210,6 +210,7 @@ Drawer {
                         Column { id:eventText;x:12;y:12;width:parent.width-24;spacing:5
                             Text { textFormat:Text.PlainText;text:eventRow.modelData.kind.toUpperCase()+'  /  '+eventRow.modelData.time;color:eventRow.modelData.kind==='triggered' ? '#edb76d':center.colors.accent;font.pixelSize:10 }
                             Text { width:parent.width;text:eventRow.modelData.message;textFormat:Text.PlainText;color:center.colors.text;wrapMode:Text.WordWrap;font.pixelSize:12 }
+                            Key { visible: !!eventRow.modelData.evidence; text: 'Open trigger evidence'; onClicked: {monitor.openAlertEvidence(eventRow.modelData.evidence.id);center.close()} }
                         }
                     }
                 }

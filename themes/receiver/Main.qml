@@ -37,7 +37,7 @@ Item {
     component Small:Text { textFormat:Text.PlainText;color:deck.colors.muted;font.family:'sans-serif';font.pixelSize:11;font.letterSpacing:.5 }
     component Readout:Text { textFormat:Text.PlainText;color:deck.colors.text;font.family:'monospace';font.pixelSize:14 }
     component Switch:VintageButton {
-        motionEnabled:host.motionEnabled
+        motionEnabled:(host.motionEnabled && !monitor.freshness.stale)
         leftPadding:checkable ? 18:12;rightPadding:12
         topPadding:deck.compact ? 8:10;bottomPadding:deck.compact ? 10:12
     }
@@ -54,7 +54,7 @@ Item {
     }
     component Meter:Instrument {
         Layout.fillWidth:true;Layout.preferredHeight:deck.compact ? 140:166
-        tokens:deck.colors;dense:deck.compact;motionEnabled:host.motionEnabled;tint:deck.colors.accent
+        tokens:deck.colors;dense:deck.compact;motionEnabled:(host.motionEnabled && !monitor.freshness.stale);tint:deck.colors.accent
     }
     Rectangle { anchors.fill:parent;color:'#282e25' }
     MetalSurface { anchors.fill:parent;anchors.leftMargin:24;anchors.rightMargin:24 }
@@ -105,14 +105,14 @@ Item {
                                 Rectangle { x:parent.width*.72;y:4;width:parent.width*.08;height:parent.height-8;rotation:16;color:'#c5d5c0';opacity:.025 }
                                 Rectangle { x:3;y:3;width:parent.width-6;height:parent.height*.25;gradient:Gradient { GradientStop { position:0;color:'#0cffffff' } GradientStop { position:1;color:'#00ffffff' } } }
                             }
-                            RowLayout { Layout.fillWidth:true;Small { text:s.historyStart || '' } Item { Layout.fillWidth:true } Small { text:(s.replaying ? 'RECORDED':s.held ? 'PINNED':'LIVE')+' / '+(s.time || 'waiting') } Item { Layout.fillWidth:true } Small { text:s.historyEnd || '' } }
+                            RowLayout { Layout.fillWidth:true;Small { text:s.historyStart || '' } Item { Layout.fillWidth:true } Small { text:(s.replaying ? 'RECORDED':s.held ? 'PINNED':(monitor.freshness.stale ? 'STALE':'LIVE'))+' / '+(s.time || 'waiting') } Item { Layout.fillWidth:true } Small { text:s.historyEnd || '' } }
                             Slider { id:tuner;Layout.fillWidth:true;from:0;to:Math.max(1,(s.samples || 1)-1);value:s.position || 0;stepSize:1;enabled:(s.samples || 0)>1;onMoved:monitor.inspect(Math.round(value));Accessible.name:'Tune historical sample'
                                 background:Rectangle { x:tuner.leftPadding;y:tuner.topPadding+tuner.availableHeight/2-2;width:tuner.availableWidth;height:4;color:'#61705b';Rectangle { width:tuner.visualPosition*parent.width;height:4;color:'#aa7240' } }
                                 handle:Rectangle { x:tuner.leftPadding+tuner.visualPosition*(tuner.availableWidth-width);y:tuner.topPadding+tuner.availableHeight/2-height/2;width:10;height:18;radius:2;color:'#d6dfcc';border.color:'#7c8b72';Rectangle { anchors.centerIn:parent;width:2;height:12;color:'#9c4c2d' } }
                             }
                         }
                         ColumnLayout { Layout.preferredWidth:144;spacing:1
-                            TuningDial { id:tuningDial;objectName:'tuningDial';Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:128;Layout.preferredHeight:128;from:0;to:Math.max(1,(s.samples || 1)-1);value:s.position || 0;motionEnabled:host.motionEnabled;enabled:(s.samples || 0)>1;onEngaged:monitor.inspect(Math.round(value));onMoved:function(targetValue){monitor.inspect(Math.round(targetValue))} }
+                            TuningDial { id:tuningDial;objectName:'tuningDial';Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:128;Layout.preferredHeight:128;from:0;to:Math.max(1,(s.samples || 1)-1);value:s.position || 0;motionEnabled:(host.motionEnabled && !monitor.freshness.stale);enabled:(s.samples || 0)>1;onEngaged:monitor.inspect(Math.round(value));onMoved:function(targetValue){monitor.inspect(Math.round(targetValue))} }
                             Small { Layout.alignment:Qt.AlignHCenter;text:'TIME TUNING';font.letterSpacing:1.5 }
                             Small { Layout.alignment:Qt.AlignHCenter;text:((s.position || 0)+1)+' / '+(s.samples || 0) }
                         }
@@ -127,7 +127,7 @@ Item {
                         RowLayout { Layout.fillWidth:true
                             Small { text:'LEVEL METERS';font.letterSpacing:2 }
                             Item { Layout.fillWidth:true }
-                            VintageToggle { objectName:'needleMotionSwitch';motionEnabled:host.motionEnabled;text:'DAMPING';checkable:true;checked:host.motionEnabled;onClicked:host.motionEnabled=!host.motionEnabled;Accessible.name:'Toggle needle motion' }
+                            VintageToggle { objectName:'needleMotionSwitch';motionEnabled:(host.motionEnabled && !monitor.freshness.stale);text:'DAMPING';checkable:true;checked:host.motionEnabled;onClicked:host.motionEnabled=!host.motionEnabled;Accessible.name:'Toggle needle motion' }
                             Rectangle { width:9;height:9;radius:4.5;color:s.held ? '#b87b24':'#88a762';border.width:2;border.color:'#56634c';Rectangle { x:2;y:1;width:3;height:2;radius:1;color:'#e6efcb';opacity:.7 } }
                             Small { text:s.replaying ? 'TAPE':s.held ? 'HOLD':'ON AIR' }
                         }
@@ -146,10 +146,10 @@ Item {
                     ColumnLayout { anchors.fill:parent;anchors.margins:14;spacing:12
                         Small { text:'WORKLOAD MIXER';font.letterSpacing:2 }
                         GridLayout { Layout.fillWidth:true;columns:2;columnSpacing:8;rowSpacing:8
-                            VintageSelector { id:viewPicker;objectName:'viewPicker';motionEnabled:host.motionEnabled;label:'FUNCTION';model:['Processes','Families','GPU processes','Family members'];currentIndex:deck.viewMode;onActivated:function(index){host.viewMode=index;monitor.clearSelection();filter.text=''}
+                            VintageSelector { id:viewPicker;objectName:'viewPicker';motionEnabled:(host.motionEnabled && !monitor.freshness.stale);label:'FUNCTION';model:['Processes','Families','GPU processes','Family members'];currentIndex:deck.viewMode;onActivated:function(index){host.viewMode=index;monitor.clearSelection();filter.text=''}
                                 Accessible.name:'Workload view'
                             }
-                            VintageSelector { id:sortPicker;objectName:'sortPicker';motionEnabled:host.motionEnabled;label:'PRIORITY';Layout.fillWidth:true;model:['CPU ↓','Memory ↓','GPU memory ↓'];currentIndex:deck.sortMode;onActivated:function(index){host.sortMode=index}
+                            VintageSelector { id:sortPicker;objectName:'sortPicker';motionEnabled:(host.motionEnabled && !monitor.freshness.stale);label:'PRIORITY';Layout.fillWidth:true;model:['CPU ↓','Memory ↓','GPU memory ↓'];currentIndex:deck.sortMode;onActivated:function(index){host.sortMode=index}
                                 Accessible.name:'Process sort' }
                             TextField { id:filter;objectName:'processFilter';Layout.columnSpan:2;Layout.fillWidth:true;text:host.filterText;onTextChanged:{host.filterText=text;monitor.setFilter(text)}
                                 placeholderText:'Name or PID / Ctrl+F';placeholderTextColor:'#839775';color:'#d4dfb7';font.family:'monospace';font.pixelSize:12;background:Rectangle { color:'#172219';radius:3;border.width:2;border.color:filter.activeFocus ? '#a97438':'#6d7b66' } }
@@ -169,7 +169,7 @@ Item {
                                 contentItem:RowLayout { spacing:6
                                     Readout { color:'#d0ddb3';text:row.record.name+(deck.viewMode===1 ? ' · '+row.record.count:'');Layout.fillWidth:true;elide:Text.ElideRight;font.pixelSize:12 }
                                     Small { color:'#99ad82';text:row.record.pid;Layout.preferredWidth:48 }
-                                    Readout { text:row.record.cpu.toFixed(1)+'%';color:'#ded496';Layout.preferredWidth:56;font.pixelSize:12 }
+                                    Readout { text:(typeof row.record.cpu==='number' ? row.record.cpu.toFixed(1)+'%':'—');color:'#ded496';Layout.preferredWidth:56;font.pixelSize:12 }
                                     Small { color:'#b9cc9c';text:row.record.memory.toFixed(1);Layout.preferredWidth:68 }
                                     Small { color:'#d9b17d';text:deck.value(row.record.gpuMemory,'');Layout.preferredWidth:68 }
                                 }

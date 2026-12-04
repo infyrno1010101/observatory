@@ -48,7 +48,7 @@ def process_families(rows):
                 'name': root['name'], 'user': root['user'], 'cpu': 0., 'memory': 0.,
                 'gpuMemory': None, 'gpuKnown': 0, 'count': 0, 'members': [],
                 'source': 'Current parent ancestry · session boundaries · heuristic'}
-        group['cpu'] += row['cpu']
+        group['cpu'] = group['cpu'] + row['cpu'] if group['cpu'] is not None and row['cpu'] is not None else None
         group['memory'] += row['memory']
         group['count'] += 1
         group['members'].append(row)
@@ -61,4 +61,4 @@ def process_families(rows):
                 group[key] = round(group[key], 1)
         group['members'].sort(key=lambda member: member['pid'])
         group['members'] = [dict(member) for member in group['members'][:32]]
-    return sorted(groups.values(), key=lambda group: (group['cpu'], group['memory']), reverse=True)
+    return sorted(groups.values(), key=lambda group: (group['cpu'] if group['cpu'] is not None else -1, group['memory']), reverse=True)

@@ -40,7 +40,7 @@ ApplicationWindow {
     property string filterText:''
     property var selected:monitor.desktopStatus.selection || null
     property url layoutUrl:monitor.activeTheme.layoutUrl
-    readonly property bool settingsOpen:settings.visible || alertCenter.visible || processInspector.visible
+    readonly property bool settingsOpen:settings.visible || alertCenter.visible || processInspector.visible || diagnostics.visible
     property bool ready:false
     readonly property bool futureOnGpu: (activeLayout === 'isobar' || activeLayout === 'meridian') && desktop.item.gpuField
     readonly property bool orbitOnGpu: activeLayout === 'process-orbit' && desktop.item.gpuField
@@ -60,6 +60,7 @@ ApplicationWindow {
     function scrollToWorkloads(){if(desktop.item)desktop.item.scrollToWorkloads()}
     function scrollToInspector(){if(desktop.item)desktop.item.scrollToInspector()}
     function scrollToChart(){if(desktop.item)desktop.item.scrollToChart()}
+    function scrollToOverview(){if(desktop.item && typeof desktop.item.scrollToOverview==='function')desktop.item.scrollToOverview();else scrollToChart()}
     function scrollToTop(){if(desktop.item)desktop.item.scrollToTop()}
 
     property var uiColors:monitor.activeTheme.colors
@@ -108,6 +109,30 @@ ApplicationWindow {
         }
         contentItem:Text { text:t.text;color:shell.uiColors.text;font.pixelSize:12;leftPadding:48;verticalAlignment:Text.AlignVCenter }
     }
+    header: Rectangle {
+        height: 48
+        color: shell.uiColors.background
+        border.color: shell.uiColors.line
+        RowLayout {
+            anchors.fill: parent; anchors.margins: 5; spacing: 6
+            Label {
+                objectName: 'freshnessLabel'
+                Layout.fillWidth: true; elide: Text.ElideRight
+                text: monitor.freshness.label
+                color: monitor.freshness.stale ? '#f4b654' : shell.uiColors.text
+                font.pixelSize: 13
+                Accessible.name: text
+                ToolTip.visible: freshHover.hovered
+                ToolTip.text: monitor.freshness.error || 'Age of latest successful live scan. Hold and Replay show selected snapshots.'
+                HoverHandler { id: freshHover }
+            }
+            SettingButton { objectName: 'globalHold'; text: monitor.desktopStatus.replaying ? 'Play / Pause' : monitor.desktopStatus.held ? 'Resume' : 'Hold'; onClicked: monitor.toggleHold(); Accessible.name: text }
+            SettingButton { objectName: 'globalDiagnostics'; text: 'Diagnostics'; onClicked: diagnostics.open(); Accessible.name: 'Open diagnostics and workloads' }
+            SettingButton { text: 'Workloads'; onClicked: shell.scrollToWorkloads() }
+            SettingButton { text: 'Inspect'; enabled: !!shell.selected; onClicked: shell.openProcessDetails() }
+        }
+    }
+    Diagnostics { id: diagnostics; objectName: 'diagnosticsPanel'; host: shell }
     Shortcut { sequence:'Ctrl+,';onActivated:settings.open() }
     Rectangle {
         anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:52;color:shell.uiColors.background;border.color:shell.uiColors.line

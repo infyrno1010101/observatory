@@ -349,3 +349,25 @@ Signal Atlas 0.23.0 refines memory and workload instruments. RAM/VRAM have separ
 Expanded workload panels and resource popups retain the shared animation clock after reparenting. Hold and disabled motion settle to the exact reading. Row bars reset for workload-view or PID/start identity changes; unchanged readings do not repeat a completed transition.
 
 Signal Atlas 0.24.0 refines expanded signal histories with larger measured readouts, zero-based AUTO/100% ranges, calibrated strips, denser traces, sample rails and summaries. The thermal deck uses three stable boxed instrument delegates rather than rebuilding them on every sample; vertical calibrated meters and distances to reported sensor/power limits add context. Temperature differences use the selected C/F unit correctly; missing limits remain unavailable, and fan duty is distinguished from cooling capacity. Expanded timeline content retains its arrival clock. Range/guide controls and the timeline scrubber own their keyboard input without also triggering Hold/step shortcuts. Central-field geometry, density and threaded rasterization are unchanged.
+
+## 0.26.0 · diagnostic trust and compact controls
+
+- A first process reading has no counter baseline and now stays unknown through rows, families, alerts and saved windows. Frozen renderer retries omit the executable from application arguments.
+- Every bundled theme has the same always-visible sample-age/stale indicator, Hold/Resume and diagnostics access. Staleness is based on the successful scan's age (including collection duration), with a limit of three expected sampling intervals. Held/replayed labels refer to selected sample time. Freshness ticks use a separate signal and do not rebuild retained telemetry histories.
+- The shared scrollable diagnostics drawer exposes per-device I/O, workload view/sort/search, GPU capability limits, observer cost with explicit CPU scale, and Linux pressure data. Missing pressure sources remain unavailable.
+- Pressure data includes PSI `some avg10` for CPU, memory and I/O, runnable/blocked counts, iowait/steal fractions and reset-aware swap rates. Summaries are labeled inferences rather than diagnoses.
+- Trigger evidence retains up to 12 local files, 2 MiB per file, and at most 40 samples including the trigger. It reduces retained processes/families to 5 each and members to 8 per family. Multiple rules on one sample share a capture. This is pre-trigger context, not an automatic post-trigger recording. Missing/expired evidence fails gracefully.
+- Recordings written by this build use format version 2 to allow unknown process CPU and root capacity. It also reads version 1 recordings. Older Observatory versions cannot open version 2 recordings.
+- Process Orbit keeps the existing rotation, twist, filament geometry, sweeps and panel animations. CPU strengthens cyan accents; measured family CPU controls amber marker size and localized rim emphasis. Sweeps are explicitly decorative. Missing GPU sources no longer paint Atlas's idle GPU cloud or Meridian's idle heat accent. Isobar software mode draws sample-driven measured core traces.
+
+Validation commands:
+
+```bash
+python -m unittest discover -s tests
+QT_QPA_PLATFORM=wayland python tools/check_diagnostics_ui.py /tmp/observatory-diagnostics
+QT_QPA_PLATFORM=offscreen python main.py --theme isobar --renderer software --window-size 760x600 --no-preferences --smoke
+```
+
+A Wayland/OpenGL run at 1440×1040 in Smooth mode filled all 120 samples with live telemetry, then averaged 5.66% of one CPU core over 35 seconds (5-second windows 5.2–6.4%). This was a short regression check on the reference desktop, not a long-duration performance guarantee. Window swap count includes other telemetry repaints and is not a field-animation FPS measurement.
+
+An independent 25-second counter check measured 58.8 ring updates/s on Wayland/OpenGL with the existing 17 ms Smooth timer. No animation cadence was reduced. Clearing alert history also removes managed evidence files.

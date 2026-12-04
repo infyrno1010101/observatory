@@ -11,6 +11,8 @@ layout(std140, binding = 0) uniform buf {
     float load;
     vec2 fieldSize;
     vec4 geometrySpec;
+    vec4 familyLoads;
+    vec4 familyAngles;
 } ub;
 
 void main() {

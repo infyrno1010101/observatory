@@ -11,6 +11,9 @@ Item {
     property int quality: 1
     property var workloads: []
     property var cpu: null
+    function familyLoad(index) { var row=workloads[index]; return row && typeof row.cpu==='number' ? Math.max(0,Math.min(1,row.cpu/100)) : 0 }
+    function familyAngle(index) { var row=workloads[index];return 1.62+index*1.72+(row ? row.pid%83*.002:0) }
+
     property real phase: .8
     property bool shaderFailed: false
     readonly property bool gpuRendering: !shaderFailed && gpuAvailable
@@ -83,6 +86,8 @@ Item {
                     field.shaderFailed = true
                 }
             }
+            readonly property vector4d familyLoads: Qt.vector4d(field.familyLoad(0),field.familyLoad(1),field.familyLoad(2),0)
+            readonly property vector4d familyAngles: Qt.vector4d(field.familyAngle(0),field.familyAngle(1),field.familyAngle(2),0)
             load: typeof field.cpu === "number" ? Math.min(1, Math.max(0, field.cpu / 100)) : 0
         }
     }
@@ -138,10 +143,18 @@ Item {
             Accessible.name: workload ? workload.name + " · " + workload.cpu.toFixed(1) + "% CPU" : ""
             onClicked: field.chosen(workload)
             ToolTip.visible: hovered || activeFocus
-            ToolTip.text: Accessible.name
+            ToolTip.text: Accessible.name + (workload ? " · machine capacity · PID " + workload.pid + " · start " + workload.started : "")
+            contentItem: Item {
+                Text {
+                    visible: marker.hovered || marker.activeFocus
+                    x: 22; y: -8
+                    text: marker.Accessible.name
+                    color: "#ffe4b8";font.pixelSize:12;font.family:"monospace"
+                }
+            }
             background: Rectangle {
                 anchors.centerIn: parent
-                width: marker.hovered || marker.activeFocus ? 16 : 11
+                width: (marker.hovered || marker.activeFocus ? 16 : 10) + 12*Math.sqrt(field.familyLoad(marker.index))
                 height: width
                 radius: width / 2
                 border.color: "#ffd183"

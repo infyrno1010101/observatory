@@ -24,6 +24,12 @@ Item {
         return times.map((time, index) => inset + extent * (span > 0 ? (time - start) / span : index / (count - 1)))
     }
 
+    readonly property real maxGap: {
+        var gaps=[]
+        for(var i=1;i<times.length;i++) if(times[i]>times[i-1]) gaps.push(times[i]-times[i-1])
+        gaps.sort((a,b)=>a-b)
+        return gaps.length ? Math.min(5, Math.max(1,gaps[Math.floor((gaps.length-1)/2)]))*2.5 : 3.75
+    }
     function xFor(index) {
         return sampleX[index] ?? width - inset
     }
@@ -84,6 +90,7 @@ Item {
                 ctx.fillStyle = trace.color
                 ctx.beginPath()
                 for (var i = 0; i < last; ++i) {
+                    if(i>0 && plot.times[i]-plot.times[i-1]>plot.maxGap) connected=false
                     var value = values[i]
                     if (typeof value !== "number") {
                         connected = false
@@ -129,7 +136,7 @@ Item {
             readonly property var trace: plot.traces[index]
             readonly property var current: trace.values[plot.newest]
             readonly property var prior: trace.values[plot.newest - 1]
-            readonly property bool linked: plot.newest > 0 && typeof prior === "number"
+            readonly property bool linked: plot.newest > 0 && typeof prior === "number" && plot.times[plot.newest]-plot.times[plot.newest-1]<=plot.maxGap
             readonly property bool bars: plot.style === "bars"
             readonly property real fromX: plot.xFor(Math.max(0, plot.newest - 1))
             readonly property real fromY: linked ? plot.yFor(prior) : atY

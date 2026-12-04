@@ -1,6 +1,8 @@
-# Install Observatory 0.25.0 (Linux)
+# Install Observatory (Linux)
 
 Requires Python 3.11 or newer, PySide6 and psutil. The tested dependencies are in `requirements.txt`. GPU utilization/memory requires the NVIDIA driver with NVML; CPU/RAM and available Linux temperature sensors work independently. `notify-send` and `paplay` provide optional desktop notification and audio delivery.
+
+The current source version is 0.26.0. The published download examples below refer to 0.25.0; to try source changes, use a checkout and the existing-Python-environment instructions. The source installer installs the version in `VERSION`.
 
 ## Quick install from a release
 

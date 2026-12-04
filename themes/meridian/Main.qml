@@ -32,7 +32,7 @@ Item {
     property bool shaderFailed: false
     readonly property bool gpuField: gpuAvailable && !shaderFailed
     readonly property bool motion: visible && host.visible && host.visibility !== Window.Minimized &&
-        host.motionEnabled && host.atlasQuality > 0 && !host.settingsOpen && !s.held && !s.replaying
+        host.motionEnabled && host.atlasQuality > 0 && !host.settingsOpen && !monitor.freshness.stale && !s.held && !s.replaying
     readonly property int motionInterval: host.atlasQuality === 2 ? 17 : 50
     readonly property int viewMode: host.viewMode
     onViewModeChanged: monitor.setView(viewMode)
@@ -54,6 +54,7 @@ Item {
 
     Rectangle { anchors.fill: parent; color: deckView.background }
     Timer {
+        objectName: "futureMotionTimer"
         interval: deckView.motionInterval
         repeat: true
         running: deckView.motion && deckView.gpuField && page.contentY < heroDeck.y + heroDeck.height
@@ -68,7 +69,7 @@ Item {
     Shortcut {
         sequence: "Space"
         context: Qt.ApplicationShortcut
-        enabled: !host.settingsOpen && !themePicker.activeFocus && !themePicker.popup.visible && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus
+        enabled: !host.settingsOpen && !monitor.freshness.stale && !themePicker.activeFocus && !themePicker.popup.visible && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus
         autoRepeat: false
         onActivated: monitor.toggleHold()
     }
@@ -87,7 +88,7 @@ Item {
     component Micro: Copy {
         color: deckView.muted
         font.family: "monospace"
-        font.pixelSize: 10
+        font.pixelSize: 11
         font.letterSpacing: .6
     }
     component Action: Button {
@@ -179,7 +180,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 4
                     Copy { text: deckView.title; font.pixelSize: deckView.small ? 25 : 35; font.letterSpacing: deckView.vertical ? 6 : 2; font.bold: !deckView.vertical }
-                    Micro { text: deckView.subtitle; font.pixelSize: 9 }
+                    Micro { text: deckView.subtitle; font.pixelSize: 11 }
                 }
                 Item { Layout.fillWidth: true }
                 Micro { visible: !deckView.small; text: "DESIGN / " + deckView.designer.toUpperCase(); color: deckView.secondary }
@@ -212,7 +213,7 @@ Item {
                 Layout.fillWidth: true
                 Micro { text: s.host || "—"; color: deckView.ink }
                 Rectangle { implicitWidth: 4; implicitHeight: 4; radius: 2; color: deckView.accent }
-                Micro { text: s.replaying ? "RECORDED SESSION" : s.held ? "HELD SAMPLE" : "LIVE TELEMETRY"; color: deckView.accent }
+                Micro { text: s.replaying ? "RECORDED SESSION" : s.held ? "HELD SAMPLE" : (monitor.freshness.stale ? "STALE TELEMETRY":"LIVE TELEMETRY"); color: deckView.accent }
                 Item { Layout.fillWidth: true }
                 Micro { text: (s.samples || 0) + " SAMPLES"; }
                 Micro { text: s.time || "—"; color: deckView.ink }
@@ -253,7 +254,7 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: deckView.small ? 18 : 24
                                 color: typeof reading === "number" ? Qt.rgba(deckView.accent.r, deckView.accent.g, deckView.accent.b, .12 + reading / 115) : "#111826"
-                                Copy { anchors.centerIn: parent; text: index; font.pixelSize: 8; color: "#b9cadb" }
+                                Copy { anchors.centerIn: parent; text: index; font.pixelSize: 11; color: "#b9cadb" }
                                 HoverHandler { id: coreHover }
                                 ToolTip.visible: coreHover.hovered
                                 ToolTip.text: "Core slot " + index + " / " + deckView.percent(reading)
@@ -289,8 +290,8 @@ Item {
                             objectName: "futureShader"
                             readonly property real phase: deckView.phase
                             readonly property real cpuLoad: typeof s.cpu === "number" ? s.cpu / 100 : 0
-                            readonly property real gpuLoad: typeof gpu.util === "number" ? gpu.util / 100 : 0
-                            readonly property real memoryLoad: typeof s.memory === "number" ? s.memory / 100 : 0
+                            readonly property real gpuLoad: typeof gpu.util === "number" ? gpu.util / 100 : -1
+                            readonly property real memoryLoad: typeof s.memory === "number" ? s.memory / 100 : -1
                             readonly property vector2d fieldSize: Qt.vector2d(width, height)
                             fragmentShader: "hero.frag.qsb"
                             onStatusChanged: if (status === ShaderEffect.Error) deckView.shaderFailed = true
@@ -329,7 +330,7 @@ Item {
                         spacing: 4
                         Micro { text: deckView.vertical ? "CPU · FACET LIGHT   GPU · HEAT" : "CPU · PULSE   GPU · FIELD ENERGY"; color: deckView.ink }
                         Micro { text: deckView.vertical ? "RAM · LUMINOUS FLOOR" : "RAM · FIELD CONTOUR"; color: deckView.secondary }
-                        Micro { text: "SCHEMATIC / MEASURED VALUES ON RAILS"; font.pixelSize: 8 }
+                        Micro { text: "SCHEMATIC · SWEEPS DECORATIVE"; font.pixelSize: 11 }
                     }
                 }
 

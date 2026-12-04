@@ -33,7 +33,7 @@ Item {
             retainedTimes=next.slice()
             if(enabled && sampleTime>=0){began=Date.now();progress=0}else progress=1
         }
-        readonly property bool enabled:host.motionEnabled && win.animationQuality>0 && host.visible && host.visibility!==Window.Minimized && !host.settingsOpen && !win.s.held && !win.s.replaying
+        readonly property bool enabled:host.motionEnabled && win.animationQuality>0 && host.visible && host.visibility!==Window.Minimized && !host.settingsOpen && !monitor.freshness.stale && !win.s.held && !win.s.replaying
         readonly property double sampleTime:win.s.sampleTimes && win.s.sampleTimes.length ? win.s.sampleTimes[win.s.sampleTimes.length-1]:-1
         onSampleTimeChanged:beginSample()
         onEnabledChanged:if(!enabled)progress=1
@@ -126,6 +126,7 @@ Item {
     Connections { target:page.contentItem;function onContentYChanged(){win.updateNavigation()} }
     function scrollToWorkloads() { revealPanel(workloadPanel) }
     function scrollToInspector() { revealPanel(inspectorPanel) }
+    function scrollToOverview() { revealPanel(timelinePanel) }
     function scrollToChart() { revealPanel(signalDetails) }
     function detailKeysBusy(){if(!page.visible)return false;for(var i=0;i<detailSignals.count;i++){var item=detailSignals.itemAt(i);if(item && item.keyboardBusy)return true}return false}
     function scrollToIO() { revealPanel(ioPanels) }
@@ -268,7 +269,7 @@ Item {
                     }
                     RowLayout { Layout.alignment: Qt.AlignRight; Layout.fillWidth: true; spacing: 10
                         Rectangle { width:6;height:6;radius:3;color:s.replaying ? win.paletteData.secondary : s.held ? '#ffcd83' : win.accent }
-                        Caption { text: s.replaying ? 'REPLAY' : s.held ? 'HOLD' : 'LIVE';font.letterSpacing:0 }
+                        Caption { text: s.replaying ? 'REPLAY' : s.held ? 'HOLD' : (monitor.freshness.stale ? 'STALE':'LIVE');font.letterSpacing:0 }
                         Caption { text:s.host || '';font.letterSpacing:0;visible:win.width>900 }
                         Item { Layout.fillWidth: true }
                         Action { objectName:'densityButton';text:win.compact ? 'Comfortable' : 'Compact';onClicked:host.compact=!host.compact; Accessible.name:'Toggle layout density' }
@@ -402,7 +403,7 @@ Item {
                                         LabelText { text:processRow.record.name+(win.viewMode===1 ? ' · '+processRow.record.count:'');Layout.fillWidth:true;elide:Text.ElideRight;font.pixelSize:win.compact ? 12:14 }
                                         Text { text:processRow.record.pid;color:win.muted;font.pixelSize:11;Layout.preferredWidth:52 }
                                         Item { Layout.preferredWidth:60;Layout.fillHeight:true
-                                            Text { anchors.verticalCenter:parent.verticalCenter;text:processRow.record.cpu.toFixed(1)+'%';color:win.accent;font.family:'monospace';font.pixelSize:12 }
+                                            Text { anchors.verticalCenter:parent.verticalCenter;text:(typeof processRow.record.cpu==='number' ? processRow.record.cpu.toFixed(1)+'%':'—');color:win.accent;font.family:'monospace';font.pixelSize:12 }
                                             RowGauge { objectName:'atlasRowCpu'+processRow.index;anchors.bottom:parent.bottom;anchors.bottomMargin:1;height:2;width:52;tokens:win.paletteData;reading:processRow.record.cpu;maximum:100;identityKey:win.viewMode+':'+processRow.record.pid+':'+processRow.record.started;label:'CPU / share of machine' }
                                         }
                                         Item { Layout.preferredWidth:72;Layout.fillHeight:true
@@ -423,7 +424,7 @@ Item {
                             RowLayout { Layout.fillWidth:true;Caption { text:win.selected && win.selected.kind==='family' ? '03 / FAMILY INSPECTOR':'03 / WORKLOAD INSPECTOR';color:win.paletteData.secondary;font.pixelSize:9 } Item { Layout.fillWidth:true } Action { objectName:'focusInspector';text:'Expand';visible:!win.focusActive;onClicked:win.expandPanel(inspectorContent,'Workload investigation') } Action { text:'Clear';visible:!!win.selected;onClicked:monitor.clearSelection() } }
                             LabelText { text:win.selected ? win.selected.name:'Select a workload';font.pixelSize:20;Layout.fillWidth:true;elide:Text.ElideRight }
                             LabelText { text:win.inspectorText();color:win.muted;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:11 }
-                            WorkloadTrace { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:106;tokens:win.paletteData;snapshot:win.s;linkedCursor:win.cursorLink;title:'CPU / % MACHINE';traceName:'atlasProcessCpu';readingLabel:'Selected CPU';values:s.selectedHistory ? s.selectedHistory.cpu:[];hostValues:s.cpuHistory || [];reading:win.selectedNow ? win.selectedNow.cpu:null;readout:win.selectedNow ? win.selectedNow.cpu.toFixed(1)+'%':'—' }
+                            WorkloadTrace { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:106;tokens:win.paletteData;snapshot:win.s;linkedCursor:win.cursorLink;title:'CPU / % MACHINE';traceName:'atlasProcessCpu';readingLabel:'Selected CPU';values:s.selectedHistory ? s.selectedHistory.cpu:[];hostValues:s.cpuHistory || [];reading:win.selectedNow ? win.selectedNow.cpu:null;readout:win.selectedNow && typeof win.selectedNow.cpu==='number' ? win.selectedNow.cpu.toFixed(1)+'%':'—' }
                             WorkloadTrace { Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:106;tokens:win.paletteData;snapshot:win.s;linkedCursor:win.cursorLink;tint:win.paletteData.secondary;title:'RSS / % PHYSICAL RAM';traceName:'atlasProcessRam';readingLabel:'Selected RSS / physical RAM';plotStyle:'steps';values:win.processMemoryShare();hostValues:s.memoryHistory || [];ceiling:Math.max(100,win.maxValue(values));reading:win.selectedNow && typeof s.memoryTotal==='number' && s.memoryTotal>0 ? win.selectedNow.memory/(s.memoryTotal*1024)*100:null;readout:win.selectedNow ? win.selectedNow.memory.toFixed(1)+' MiB':'—' }
                             RowLayout { Layout.fillWidth:true
                                 Action { objectName:'processDetails';text:'Details';visible:win.selected && win.selected.kind==='process';onClicked:host.openProcessDetails() }
@@ -480,7 +481,7 @@ Item {
             RowLayout {
                 Layout.fillWidth:true
                 ColumnLayout { Layout.fillWidth:true;spacing:4
-                    Caption { text:'FOCUS MODE / '+(s.replaying ? 'RECORDED':s.held ? 'HELD':'LIVE');color:win.accent;font.pixelSize:9 }
+                    Caption { text:'FOCUS MODE / '+(s.replaying ? 'RECORDED':s.held ? 'HELD':(monitor.freshness.stale ? 'STALE':'LIVE'));color:win.accent;font.pixelSize:9 }
                     LabelText { id:focusTitle;font.pixelSize:22 }
                 }
                 Action { objectName:'exitFocus';text:'Return / Esc';onClicked:focusDialog.close() }

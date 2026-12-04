@@ -204,6 +204,7 @@ Item {
         ctx.fillStyle = "#ebc077"
         ctx.textAlign = "center"
         ctx.fillText(rows.length ? total.toFixed(1) + "%" : "—", x, y + 4)
+        ctx.font="9px monospace";ctx.fillText("KNOWN RETAINED CPU",x,y+18)
     }
 
     Item {

@@ -3,6 +3,14 @@ import QtQuick.Window
 
 Canvas {
     id: trace
+    readonly property real maxTimeGap: {
+        var gaps=[]
+        for(var i=1;i<times.length;i++) if(times[i]>times[i-1]) gaps.push(times[i]-times[i-1])
+        gaps.sort((a,b)=>a-b)
+        return gaps.length ? Math.min(5,Math.max(1,gaps[Math.floor((gaps.length-1)/2)]))*2.5 : 3.75
+    }
+    function timeGap(index) { return index>0 && times[index]-times[index-1]>maxTimeGap }
+
     property var motionController:{var item=parent;while(item){if(typeof item.atlasMotion!=='undefined')return item.atlasMotion;item=item.parent}return null}
     function adjacentChange(series){if(!series || series.length<2)return false;var last=series[series.length-1],previous=series[series.length-2];return typeof last==='number' && typeof previous==='number' && last!==previous}
     readonly property bool changingReading:adjacentChange(values) || adjacentChange(baselineValues) || (contextDepth && contextTraces && contextTraces.length===2 && (adjacentChange(contextTraces[0]) || adjacentChange(contextTraces[1])))
@@ -154,7 +162,7 @@ Canvas {
         var scale=scrollScale,offset=scrollOffset,phase=arrival,plotEnd=plotRight,rangeMinimum=minimum,rangeMaximum=scaleCeiling,rangeWidth=scaleSpan
         function px(index){return (index>=0 && index<positions.length ? positions[index]:plotEnd)*scale+offset}
         function rx(index){return index===historyValues.length-1 && index>0 && typeof historyValues[index-1]==='number' ? px(index-1)+(px(index)-px(index-1))*phase:px(index)}
-        function rv(series,index){return index===historyValues.length-1 && index>0 && typeof series[index-1]==='number' && typeof series[index]==='number' ? series[index-1]+(series[index]-series[index-1])*phase:series[index]}
+        function rv(series,index){return !trace.timeGap(index) && index===historyValues.length-1 && index>0 && typeof series[index-1]==='number' && typeof series[index]==='number' ? series[index-1]+(series[index]-series[index-1])*phase:series[index]}
         function f(value){return (Math.max(rangeMinimum,Math.min(rangeMaximum,value))-rangeMinimum)/rangeWidth}
         var left=Math.max(4,axisWidth)+plotInset, bottom=height-(showTimeAxis && height>=65 ? 22:8), top=8, span=Math.max(1,bottom-top)
         if(showAxis && showTimeAxis && height>=65 && historyTimes.length){
@@ -182,7 +190,7 @@ Canvas {
                 if(sample>=historyValues.length)break
                 var first=sample;c.beginPath()
                 c.moveTo(px(sample),baseValues.length ? bottom-f(baseValues[sample])*span:bottom)
-                while(sample<historyValues.length && typeof historyValues[sample]==='number' && (!baseValues.length || typeof baseValues[sample]==='number')){c.lineTo(rx(sample),bottom-f(rv(historyValues,sample))*span);sample++}
+                while(sample<historyValues.length && (sample===first || !trace.timeGap(sample)) && typeof historyValues[sample]==='number' && (!baseValues.length || typeof baseValues[sample]==='number')){c.lineTo(rx(sample),bottom-f(rv(historyValues,sample))*span);sample++}
                 if(baseValues.length){for(var back=sample-1;back>=first;back--)c.lineTo(rx(back),bottom-f(rv(baseValues,back))*span)}
                 else c.lineTo(rx(sample-1),bottom)
                 c.closePath();c.fill()
@@ -195,7 +203,7 @@ Canvas {
             while(start<band.length){
                 while(start<band.length && !band[start])start++
                 if(start>=band.length)break
-                var end=start;while(end+1<band.length && band[end+1])end++
+                var end=start;while(end+1<band.length && band[end+1] && !trace.timeGap(end+1))end++
                 c.beginPath()
                 for(var b=start;b<=end;b++){var xx=rx(b),yy=bottom-f(band[b].high)*span;if(b===start)c.moveTo(xx,yy);else c.lineTo(xx,yy)}
                 for(var b=end;b>=start;b--)c.lineTo(rx(b),bottom-f(band[b].low)*span)
@@ -210,7 +218,7 @@ Canvas {
             while(start<near.length){
                 while(start<near.length && (typeof near[start]!=='number' || typeof far[start]!=='number'))start++
                 if(start>=near.length)break
-                var end=start;while(end+1<near.length && typeof near[end+1]==='number' && typeof far[end+1]==='number')end++
+                var end=start;while(end+1<near.length && !trace.timeGap(end+1) && typeof near[end+1]==='number' && typeof far[end+1]==='number')end++
                 c.beginPath()
                 for(var i=start;i<=end;i++){var bx=rx(i),by=bottom-f(rv(near,i))*span;if(i===start)c.moveTo(bx,by);else c.lineTo(bx,by)}
                 for(var i=end;i>=start;i--)c.lineTo(rx(i),bottom-f(rv(far,i))*span)
@@ -221,6 +229,7 @@ Canvas {
                 c.strokeStyle=layer===0 ? tint:(tokens.text || tint);c.lineWidth=layer===0 ? .8:.6;c.globalAlpha=layer===0 ? .48:.25
                 c.setLineDash(layer===0 ? [3,2]:[1,3]);c.beginPath()
                 for(var i=0;i<guide.length;i++){
+                    if(trace.timeGap(i))connected=false
                     if(typeof guide[i]!=='number'){connected=false;continue}
                     var gx=rx(i),gy=bottom-f(rv(guide,i))*span
                     if(connected)c.lineTo(gx,gy);else c.moveTo(gx,gy)
@@ -274,6 +283,7 @@ Canvas {
         if(plotStyle==='bars' && barTopTrace){
             c.strokeStyle=tint;c.lineWidth=.8;c.globalAlpha=.65;c.beginPath();var linked=false
             for(var i=0;i<historyValues.length;i++){
+                if(trace.timeGap(i))linked=false
                 if(typeof historyValues[i]!=='number'){linked=false;continue}
                 var bx=px(i),by=bottom-f(rv(historyValues,i))*span
                 if(linked)c.lineTo(bx,by);else c.moveTo(bx,by);linked=true
@@ -284,6 +294,7 @@ Canvas {
             c.strokeStyle=tint;c.lineWidth=strokeWidth;c.beginPath()
             var connected=false,previousY=0
             for(var i=0;i<historyValues.length;i++){
+                if(trace.timeGap(i))connected=false
                 if(typeof historyValues[i] !== 'number'){connected=false;continue}
                 var x=rx(i),y=bottom-f(rv(historyValues,i))*span
                 if(connected){if(plotStyle==='steps')c.lineTo(x,previousY);c.lineTo(x,y)}else c.moveTo(x,y)

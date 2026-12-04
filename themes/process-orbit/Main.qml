@@ -20,7 +20,7 @@ Item {
     readonly property color gold: "#f4b654"
     readonly property color violet: "#b8aafb"
     readonly property bool canAnimate: visible && host.visible && host.visibility !== Window.Minimized &&
-                                      !host.settingsOpen && host.motionEnabled && quality > 0 && !s.held && !s.replaying
+                                      !host.settingsOpen && !monitor.freshness.stale && host.motionEnabled && quality > 0 && !s.held && !s.replaying
 
     readonly property double latestTime: times.length ? times[times.length - 1] : -1
     property double previousTime: -1
@@ -96,7 +96,7 @@ Item {
         else scrollToWorkloads()
     }
 
-    readonly property bool spaceAvailable: !host.settingsOpen && !scrub.activeFocus &&
+    readonly property bool spaceAvailable: !host.settingsOpen && !monitor.freshness.stale && !scrub.activeFocus &&
                                          !filter.activeFocus && !viewPicker.activeFocus && !viewPicker.popup.visible && !themePicker.activeFocus && !themePicker.popup.visible
     Shortcut {
         sequence: "Space"
@@ -199,7 +199,7 @@ Item {
                         Layout.fillWidth: true
                         Readout { text: "OBSERVATORY  /  PROCESS ORBIT"; color: "#e2edf5"; font.pixelSize: 15; font.bold: true; Layout.fillWidth: true }
                         Readout { text: (s.host || "—") + "  /  " + (s.time || "—"); Layout.maximumWidth: 230 }
-                        Readout { text: s.replaying ? "REPLAY" : s.held ? "HELD" : "LIVE"; color: s.held ? orbit.gold : orbit.cyan; font.bold: true }
+                        Readout { text: s.replaying ? "REPLAY" : s.held ? "HELD" : (monitor.freshness.stale ? "STALE":"LIVE"); color: s.held ? orbit.gold : orbit.cyan; font.bold: true }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -325,7 +325,7 @@ Item {
                                           : "NO ACTIVE RETAINED FAMILY"
                                     color: orbit.gold
                                 }
-                                Readout { text: "CYAN · HOST CPU   AMBER · TOP FAMILIES" }
+                                Readout { text: "CYAN = CPU ACCENT · AMBER MARKERS = FAMILY CPU · SWEEPS DECORATIVE" }
                             }
                         }
                     }
@@ -590,7 +590,7 @@ Item {
                             Layout.fillWidth: true
                             text: modelData.legend
                             color: "#8da3b7"
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                         }
                     }
                 }

@@ -349,7 +349,7 @@ Item {
                                         LabelText { text:processRow.record.name+(win.viewMode===1 ? ' · '+processRow.record.count:'');Layout.fillWidth:true;elide:Text.ElideRight;font.pixelSize:win.compact ? 12:14 }
                                         Text { text:processRow.record.pid;color:win.muted;font.pixelSize:11;Layout.preferredWidth:52 }
                                         Item { Layout.preferredWidth:60;Layout.fillHeight:true
-                                            Text { anchors.verticalCenter:parent.verticalCenter;text:processRow.record.cpu.toFixed(1)+'%';color:win.accent;font.family:'monospace';font.pixelSize:12 }
+                                            Text { anchors.verticalCenter:parent.verticalCenter;text:(typeof processRow.record.cpu==='number' ? processRow.record.cpu.toFixed(1)+'%':'—');color:win.accent;font.family:'monospace';font.pixelSize:12 }
                                             Rectangle { anchors.bottom:parent.bottom;anchors.bottomMargin:1;height:1;width:52;color:win.paletteData.line;Rectangle { height:1;width:parent.width*Math.max(0,Math.min(100,processRow.record.cpu))/100;color:win.accent } }
                                         }
                                         Text { text:processRow.record.memory.toFixed(1);color:win.ink;font.family:'monospace';font.pixelSize:12;Layout.preferredWidth:72 }

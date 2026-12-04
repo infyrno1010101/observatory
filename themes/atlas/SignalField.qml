@@ -63,7 +63,9 @@ Rectangle {
     property bool profileEnabled:false
     property var profileTotals:({frames:0,setupMs:0,geometryMs:0,weaveMs:0,particlesMs:0,finishMs:0})
     readonly property real cpu:typeof snapshot.cpu==='number' ? snapshot.cpu/100:0
+    readonly property bool gpuKnown: snapshot.gpu && typeof snapshot.gpu.util==='number'
     readonly property real gpu:snapshot.gpu && typeof snapshot.gpu.util==='number' ? snapshot.gpu.util/100:0
+    Label { z:10;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12;visible:!field.gpuKnown;text:'GPU SOURCE UNAVAILABLE';color:field.tokens.muted;font.pixelSize:12 }
     color:'#070e18';border.color:tokens.line;radius:2
     component FieldButton:Button {
         id:button;padding:7
@@ -216,7 +218,7 @@ Rectangle {
                     next[edge]=heads[group];heads[group]=edge
                 }
             }
-            function paintWeave(buffer,front){
+            function paintWeave(buffer,front){if(buffer===field.gpuBuffer && !field.gpuKnown)return;
                 var edges=field.surfaceWeave,x=buffer.x,y=buffer.y,heads=buffer.weaveHeads,next=buffer.weaveNext
                 var inks=front ? ['rgba(104,224,241,.16)','rgba(170,171,227,.14)','rgba(226,111,203,.16)']:['rgba(104,224,241,.035)','rgba(170,171,227,.03)','rgba(226,111,203,.035)']
                 c.lineWidth=front ? .55:.4
@@ -229,7 +231,7 @@ Rectangle {
                     c.stroke()
                 }
             }
-            function paintParticles(buffer,front){
+            function paintParticles(buffer,front){if(buffer===field.gpuBuffer && !field.gpuKnown)return;
                 paintWeave(buffer,front)
                 var sources=field.surfacePoints,palettes=[field.cyanPalette,field.seamPalette,field.magentaPalette]
                 for(var colour=0;colour<3;colour++)for(var bucket=0;bucket<10;bucket++){
@@ -254,6 +256,7 @@ Rectangle {
             paintParticles(field.cpuBuffer,false);paintParticles(field.gpuBuffer,false)
             // Dark body between back and front samples supplies actual occlusion and thickness.
             for(var l=0;l<lobes.length;l++){
+                if(l>=3 && !field.gpuKnown)continue
                 var item=lobes[l],perspective=1/(1-item.z/(h*3)),cx=w*.5+(item.x-w*.5)*perspective,cy=h*.5+(item.y-h*.5)*perspective,radius=item.r*1.25*perspective,magenta=l>=3
                 var body=c.createRadialGradient(cx-radius*.15,cy-radius*.18,0,cx,cy,radius)
                 body.addColorStop(0,magenta ? 'rgba(34,12,43,.68)':'rgba(7,34,48,.68)');body.addColorStop(.6,magenta ? 'rgba(54,19,65,.51)':'rgba(12,57,74,.51)');body.addColorStop(.88,magenta ? 'rgba(123,55,132,.24)':'rgba(49,146,171,.24)');body.addColorStop(1,'rgba(0,0,0,0)')

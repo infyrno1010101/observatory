@@ -48,7 +48,8 @@ class ProcessSampler:
                     started=tracked.create_time()
                     name=tracked.name()
                     memory=tracked.memory_info().rss
-                    cpu=tracked.cpu_percent()/max(1,core_count)
+                    reading=tracked.cpu_percent()/max(1,core_count)
+                    cpu=reading if key in self.tracked else None
                     try:
                         user=self.users.get(tracked.uids().real,now)
                     except psutil.AccessDenied:
@@ -57,7 +58,7 @@ class ProcessSampler:
                 alive.add(key)
                 self.tracked[key]=tracked
                 rows.append(dict(pid=tracked.pid,ppid=ppid,started=started,name=name or str(tracked.pid),
-                                 cpu=round(cpu,1),cpuOneCore=cpu*max(1,core_count),memory=round(memory/2**20,1),user=user))
+                                 cpu=round(cpu,1) if cpu is not None else None,cpuOneCore=cpu*max(1,core_count) if cpu is not None else None,memory=round(memory/2**20,1),user=user))
             except (psutil.Error,OSError,AttributeError,TypeError):
                 continue
         self.tracked={key:process for key,process in self.tracked.items() if key in alive}
@@ -117,11 +118,12 @@ class ProcfsProcessSampler:
                 continue
 
             identity = (pid, started_ticks)
-            old_ticks, old_time = self.tracked.get(identity, (ticks, now))
-            cpu = round(100 * (ticks - old_ticks) / self.ticks / (now - old_time), 1) if now > old_time else 0.
+            old = self.tracked.get(identity)
+            cpu = (round(100 * (ticks - old[0]) / self.ticks / (now - old[1]), 1)
+                   if old is not None and now > old[1] and ticks >= old[0] else None)
             tracked[identity] = (ticks, now)
             rows.append(dict(pid=pid, ppid=ppid, started=self.boot_time + started_ticks / self.ticks,
-                             name=comm or name, cpu=round(cpu / cores, 1), cpuOneCore=cpu,
+                             name=comm or name, cpu=round(cpu / cores, 1) if cpu is not None else None, cpuOneCore=cpu,
                              memory=round(memory, 1), user=user))
         self.tracked = tracked
         return rows

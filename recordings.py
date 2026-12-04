@@ -35,11 +35,11 @@ def row(value, family=False):
         raise ValueError('Invalid process row')
     integer(value.get('pid'), 'pid')
     for name in ('started', 'cpu', 'memory'):
-        number(value.get(name), name)
+        number(value.get(name), name, nullable=name=='cpu')
     for name in ('name', 'user'):
         text(value.get(name), name)
     number(value.get('gpuMemory'), 'gpuMemory', nullable=True)
-    if 'cpuOneCore' in value:number(value['cpuOneCore'],'cpuOneCore')
+    if 'cpuOneCore' in value:number(value['cpuOneCore'],'cpuOneCore',nullable=True)
     if family:
         integer(value.get('count'), 'count', low=1)
         integer(value.get('gpuKnown'), 'gpuKnown')
@@ -54,7 +54,7 @@ def row(value, family=False):
 
 
 def validate(document):
-    if not isinstance(document, dict) or document.get('format') != FORMAT or document.get('version') != 1:
+    if not isinstance(document, dict) or document.get('format') != FORMAT or document.get('version') not in (1,2):
         raise ValueError('Unsupported recording format/version')
     text(document.get('host'), 'host')
     samples = document.get('samples')
@@ -65,13 +65,17 @@ def validate(document):
         if not isinstance(sample, dict):
             raise ValueError('Invalid sample')
         for key in ('monotonic', 'cpu', 'memory', 'memoryUsed', 'memoryTotal', 'rx', 'tx', 'disk'):
-            number(sample.get(key), key, high=100 if key in ('cpu', 'memory', 'disk') else None,nullable=key in ('rx','tx'))
+            number(sample.get(key), key, high=100 if key in ('cpu', 'memory', 'disk') else None,nullable=key in ('rx','tx','disk'))
         if previous is not None and sample['monotonic'] <= previous:
             raise ValueError('Sample times must be strictly increasing')
         previous = sample['monotonic']
         for key in ('processCount', 'familyCount'):
             integer(sample.get(key), key)
         text(sample.get('time'), 'time', 32)
+        if 'pressure' in sample:
+            pressure=sample['pressure']
+            if not isinstance(pressure,dict) or set(pressure)-set(('cpu','memory','io','running','blocked','iowait','steal','swapIn','swapOut')):raise ValueError('Invalid pressure data')
+            for key,value in pressure.items():number(value,'pressure.'+key,nullable=True,high=100 if key in ('cpu','memory','io','iowait','steal') else None)
         if 'memoryAvailable' in sample:number(sample['memoryAvailable'],'memoryAvailable',nullable=True)
         cores = sample.get('cores')
         if not isinstance(cores, list) or len(cores) > 8192:
@@ -130,7 +134,7 @@ def validate(document):
                 else:
                     for field in ('device','mount'):text(device.get(field),field,4096)
                     for field in ('total','used','free'):number(device.get(field),field)
-                    number(device.get('freePercent'),'freePercent',high=100)
+                    number(device.get('freePercent'),'freePercent',high=100,nullable=True)
                     if device['used']>device['total'] or device['free']>device['total']:raise ValueError('Invalid volume capacity')
         if 'pinnedProcesses' in sample:
             if not isinstance(sample['pinnedProcesses'],list) or len(sample['pinnedProcesses'])>8:raise ValueError('Invalid pinned process count')
@@ -157,7 +161,7 @@ def load_recording(path):
 
 
 def save_recording(path, host, samples):
-    document = validate({'format': FORMAT, 'version': 1, 'host': host, 'samples': list(samples)})
+    document = validate({'format': FORMAT, 'version': 2, 'host': host, 'samples': list(samples)})
     raw = json.dumps(document, ensure_ascii=True, allow_nan=False, separators=(',', ':')).encode()
     if len(raw) > MAX_BYTES:
         raise ValueError('Recording exceeds 32 MiB')
