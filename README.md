@@ -1,6 +1,6 @@
 # Observatory
 
-A native Linux system monitor with animated GPU visualizations, live telemetry, six complete themes, process inspection, alerts, and session replay.
+A native Linux system monitor with animated GPU visualizations, live telemetry, seven complete themes, process inspection, alerts, and session replay.
 
 Built with Python, PySide6 / Qt Quick, and psutil. NVIDIA telemetry uses NVML when available.
 
@@ -9,6 +9,18 @@ Developed with AI assistance, including Codex implementation work and Claude and
 ## Animated theme gallery
 
 These looping previews use synthetic CPU, GPU, memory, and workload readings. Select a theme from the dropdown or launch it with the corresponding command.
+
+### Attractor · Codex × Claude × OpenCode
+
+A phosphor phase-space instrument showing activity versus Linux pressure, with schematic time depth, traveling optical glints, a history film and a workload ledger. Designed through discussion and mutual review between all three.
+
+![Attractor animated theme preview](docs/media/attractor.gif)
+
+```bash
+python main.py --theme attractor
+```
+
+CPU, memory and single-device I/O use measured pressure coordinates. GPU shows utilization versus VRAM occupancy. Missing readings leave gaps. Flat 2D and explicit √ detail retain raw-value axes; the timeline selects precise samples. [Design and measurement semantics](themes/attractor/DESIGN.md).
 
 ### Process Orbit
 
@@ -91,7 +103,7 @@ For a user-local desktop launcher, run the installer with the interpreter that h
 python install.py --python "$(command -v python)"
 ```
 
-The desktop supports Wayland and windows down to 760×600. Qt selects the graphics backend automatically. GPU-capable themes activate their shaders when supported. `--renderer software` uses the software scene graph. Isobar and Meridian display static geometry in software mode.
+The desktop supports Wayland and windows down to 760×600. Qt selects the graphics backend automatically. GPU-capable themes activate their shaders when supported. `--renderer software` uses the software scene graph. Isobar and Meridian display static geometry in software mode. Attractor preserves its measured path with a static software fallback.
 
 See [installation and update instructions](INSTALL.md).
 
@@ -101,7 +113,7 @@ Every theme has always-visible sample freshness, Hold/Resume, and a scrollable *
 
 Alerts retain bounded local trigger evidence that can be reopened from the event history. Clearing alert history removes these evidence files. Captures keep at most 40 samples with reduced workload lists, up to 12 files of 2 MiB each. First process CPU readings remain unknown until a valid counter delta exists. New recordings use format version 2; old version 1 recordings still open, while older Observatory builds cannot read the new format.
 
-Download 0.26.0 from the latest release for these improvements. Branch builds validate candidates; version tags stage new draft releases without replacing published assets.
+These improvements are included in the latest release. Branch builds validate candidates; version tags stage new draft releases without replacing published assets.
 
 ## Live telemetry and investigation
 
@@ -132,7 +144,7 @@ CPU percentages use whole-machine capacity. Process RSS can include shared pages
 | Ctrl+, | Open Settings |
 | Theme dropdown | Switch themes during live monitoring or replay |
 
-Motion pauses in Hold, replay, and hidden or minimized windows. Smooth GPU visualizations target approximately 60 fps on supported hardware. Frame rate and CPU use depend on the renderer, window size, device, and workload. Process Orbit, Isobar, and Meridian wait 1.5 seconds between telemetry scans.
+Motion pauses in Hold, replay, and hidden or minimized windows. Smooth GPU visualizations target approximately 60 fps on supported hardware. Frame rate and CPU use depend on the renderer, window size, device, and workload. Process Orbit, Isobar, Meridian, and Attractor wait 1.5 seconds between telemetry scans.
 
 ## Themes and packages
 

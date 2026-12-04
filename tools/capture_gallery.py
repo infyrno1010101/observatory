@@ -42,6 +42,7 @@ def sample(i):
         families=families,familyCount=len(families),gpuProcesses=processes[:4],
         temperatures=[dict(id='sensor:demo',label='Demo CPU package',temperature=48+8*math.sin(t*.3),high=85.,critical=100.)],
         rx=2+math.sin(t),tx=.5+.3*math.sin(t),error='',observer={},
+        pressure=dict(cpu=8+7*math.sin(t*.63),memory=1+.8*math.sin(t*.35),io=3+2.5*math.sin(t*.56)),
         disks=[dict(id='disk:demo',label='Demo disk',readRate=(20+10*math.sin(t))*2**20,writeRate=8*2**20,busy=35)],
         interfaces=[dict(id='net:demo',label='Demo network',rxRate=(2+math.sin(t))*2**20,txRate=.5*2**20,isUp=True,speed=1000,mtu=1500)],
         volumes=[dict(id='volume:demo',device='/dev/demo',mount='/',label='Demo filesystem',total=2**40,used=.48*2**40,free=.52*2**40,freePercent=52)])
@@ -52,7 +53,7 @@ def load(engine,url):
     window=engine.rootObjects()[0]
     monitor=engine.rootContext().contextProperty('monitor')
     for i in range(120): monitor.accept(sample(i))
-    window.setProperty('atlasQuality',2)
+    QTimer.singleShot(200,lambda:window.setProperty('atlasQuality',2))
     index=120
     def update():
         nonlocal index

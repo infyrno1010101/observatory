@@ -42,7 +42,7 @@ ApplicationWindow {
     property url layoutUrl:monitor.activeTheme.layoutUrl
     readonly property bool settingsOpen:settings.visible || alertCenter.visible || processInspector.visible || diagnostics.visible
     property bool ready:false
-    readonly property bool futureOnGpu: (activeLayout === 'isobar' || activeLayout === 'meridian') && desktop.item.gpuField
+    readonly property bool futureOnGpu: (activeLayout === 'isobar' || activeLayout === 'meridian' || activeLayout === 'attractor') && desktop.item.gpuField
     readonly property bool orbitOnGpu: activeLayout === 'process-orbit' && desktop.item.gpuField
     property string activeLayout:desktop.item ? desktop.item.layoutIdentity : ''
     function loadLayout(){

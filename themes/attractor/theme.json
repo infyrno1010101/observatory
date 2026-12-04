@@ -1,0 +1,7 @@
+{
+  "id":"attractor", "name":"Attractor · Collaborative", "version":2, "api":2,
+  "entry":"Main.qml", "instrument":"Instrument.qml",
+  "author":"Codex, Claude and OpenCode",
+  "description":"Optical phase-space instrument: measured activity versus pressure, with schematic time depth.",
+  "colors":{"background":"#06090c","surface":"#0b1117","raised":"#121b22","line":"#22303a","text":"#edf4f7","muted":"#8fa2ae","accent":"#c7f36b","secondary":"#8fa8ff"}
+}

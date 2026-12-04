@@ -2,7 +2,7 @@
 
 The x86_64 AppImage bundles CPython, PySide6/Qt 6.12.0, shiboken6, psutil 7.2.2 and supporting shared libraries. No Python installation or pip command is needed on the destination machine. Graphics drivers and glibc remain system requirements.
 
-Run `chmod +x Observatory-0.26.0-x86_64.AppImage`, then open the file or run it from a terminal. If FUSE is unavailable, use `--appimage-extract-and-run`. To inspect or replace bundled libraries, use `--appimage-extract`; the ordinary shared libraries and Python runtime are under `squashfs-root/usr/observatory/_internal`. Replacing the AppImage does not remove your settings.
+Run `chmod +x Observatory-0.27.0-x86_64.AppImage`, then open the file or run it from a terminal. If FUSE is unavailable, use `--appimage-extract-and-run`. To inspect or replace bundled libraries, use `--appimage-extract`; the ordinary shared libraries and Python runtime are under `squashfs-root/usr/observatory/_internal`. Replacing the AppImage does not remove your settings.
 
 ## Build
 
@@ -20,7 +20,7 @@ The workflow pins appimagetool 1.9.1 and the dated AppImage runtime 20251108 by 
 
 `VERSION`, validated through `release_package.version`, is the source of truth. PRs, main pushes and manual runs build and validate only. Version-tag pushes also stage the same tested artifact in a **draft** GitHub release. A tag must exactly equal `v` plus `VERSION`. Only that staging job has repository write permission, and its token is exposed only to the upload step. It never runs the downloaded executable or repository scripts.
 
-All candidates pass unit tests, an exact runtime version check, six offscreen software-renderer smoke tests, and SHA-256 verification. A uniquely named, non-overwriting Actions artifact carries the tested bytes to the staging job. Published releases and duplicate asset names are rejected; uploads never use `--clobber`. A partial two-file upload requires explicit inspection and recovery; reruns do not replace assets automatically. Leave the published v0.26.0 assets unchanged.
+All candidates pass unit tests, an exact runtime version check, offscreen software-renderer smoke tests for every bundled theme, and SHA-256 verification. A uniquely named, non-overwriting Actions artifact carries the tested bytes to the staging job. Published releases and duplicate asset names are rejected; uploads never use `--clobber`. A partial two-file upload requires explicit inspection and recovery; reruns do not replace assets automatically. Leave existing published assets unchanged.
 
 The `appimage-release` environment is named in the workflow. Maintainers should configure its required reviewers and permitted protected tags in GitHub Settings; naming an environment does not activate protections. Protect version tags against modification/deletion. Actions are pinned to commit IDs; review and update those pins deliberately.
 

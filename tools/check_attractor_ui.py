@@ -1,0 +1,64 @@
+"""Native/offscreen regression checks for Attractor, without user data or a collector."""
+import json,sys,time,tempfile,copy
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QUrl,QTimer,QObject,QMetaObject,Qt,QPointF
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtTest import QTest
+from main import Monitor,ROOT
+from phase_portrait import PortraitProvider
+from terrain_renderer import TerrainProvider
+app=QApplication([]);m=Monitor('attractor');e=QQmlApplicationEngine()
+e.addImageProvider('portrait',PortraitProvider(m.portrait));e.addImageProvider('terrain',TerrainProvider(m))
+e.rootContext().setContextProperty('portrait',m.portrait);e.rootContext().setContextProperty('monitor',m)
+errors=[];e.warnings.connect(lambda ws:errors.extend(str(w) for w in ws))
+e.load(QUrl.fromLocalFile(str(ROOT/'Shell.qml')));w=e.rootObjects()[0];w.resize(760,600);w.setProperty('atlasQuality',2)
+out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+def sample(i):
+ row=dict(pid=4242,started=100.,name='worker',user='demo',ppid=1,cpu=5.,cpuOneCore=20.,memory=50.,gpuMemory=None)
+ return dict(time='12:00:%02d'%(i%60),monotonic=i*1.5,sampleInterval=1.5,cpu=10+i%20,cores=[10.,None,30.,40.],cpuIds=[0,2,4,6],memory=30.,memoryUsed=3.,memoryTotal=10.,disk=None,rx=None,tx=None,processCount=1,processes=[row],families=[dict(row,count=1,gpuKnown=0,members=[row])],gpuProcesses=[],gpu=dict(available=False,id='index:0',name='Missing GPU'),pressure=dict(cpu=2.,memory=0.,io=1.),disks=[dict(id='a',label='Disk A',readRate=2**20,writeRate=2**20),dict(id='b',label='Disk B',readRate=8*2**20,writeRate=2**20)])
+for i in range(120):m.accept(sample(i))
+def find(name,cls=QQuickItem):return w.findChild(cls,name)
+def check():
+ try:
+  w.requestActivate();QTest.qWait(100);root=find('attractorRoot');timer=find('futureMotionTimer',QObject)
+  assert root and w.property('activeLayout')=='attractor'
+  gpu=bool(root.property('gpuField'));initial=root.property('frameCount');QTest.qWait(160)
+  assert (root.property('frameCount')>initial)==gpu
+  w.grabWindow().save(str(out/'attractor-760.png'))
+  for name in ('phaseProjection','phaseDetail'):
+   item=find(name);assert item.height()>=32,(name,item.height())
+  # Scope keyboard activation must not be intercepted by global Space Hold.
+  QTest.keyClick(w,Qt.Key_3,Qt.AltModifier);QTest.qWait(40);QTest.keyClick(w,Qt.Key_Space);QTest.qWait(60)
+  assert root.property('channel')==2 and m.frozen is None
+  root.setProperty('flat',True);w.setProperty('atlasQuality',0);w.setProperty('atlasQuality',2);QTest.qWait(50)
+  assert root.property('flat') is True
+  root.setProperty('channel',0);w.contentItem().forceActiveFocus()
+
+  # All precise controls remain reachable by scrolling/navigation.
+  QMetaObject.invokeMethod(w,'scrollToChart');QTest.qWait(100);slider=find('timelineScrub');p=slider.mapToScene(QPointF(slider.width()/2,slider.height()/2));assert 0<=p.y()<600
+  slider.forceActiveFocus();QTest.keyClick(w,Qt.Key_Left);QTest.qWait(60);assert m.frozen is not None
+  revision=m.portrait.revision;io_range=m.portrait.state['planes'][2]['xMax']
+  m.inspect(20);QTest.qWait(50);assert m.portrait.revision==revision and m.portrait.state['planes'][2]['xMax']==io_range
+  assert not timer.property('running');m.toggleHold();QMetaObject.invokeMethod(w,'scrollToTop');QTest.qWait(80)
+  m.portrait.selectDisk('b');assert m.portrait.state['diskId']=='b' and m.portrait.state['planes'][2]['xMax']==10
+  # Outage: no substitution; the selected disk is not silently replaced.
+  s=sample(120);s['pressure']={};s['disks']=[s['disks'][0]];m.accept(s);QTest.qWait(80)
+  assert not m.portrait.state['planes'][0]['points'][-1]['valid']
+  assert not m.portrait.state['planes'][2]['points'][-1]['valid'] and m.portrait.disk_id=='b'
+  # Hold and replay never repaint decoration; replay stepping reuses texture.
+  rows=[sample(i) for i in range(120)];m.replay={'host':'demo','samples':rows};m.position=30;m.playing=False;m.publish();QTest.qWait(80)
+  assert not timer.property('running');revision=m.portrait.revision;m.inspect(60);assert m.portrait.revision==revision
+  m.replay=None;m.frozen=None;m.frozen_samples=None;m.publish();QMetaObject.invokeMethod(w,'scrollToTop');QTest.qWait(100)
+  QMetaObject.invokeMethod(w,'scrollToWorkloads');QTest.qWait(100);assert not timer.property('running'),'off viewport timer'
+  QMetaObject.invokeMethod(w,'scrollToTop');QTest.qWait(60)
+  for theme in ['meridian','attractor','process-orbit','attractor']:
+   m.setTheme(theme);QTest.qWait(100)
+   if theme=='attractor':assert bool(find('attractorRoot').property('gpuField'))==gpu
+  assert not errors,errors
+  print(json.dumps(dict(size=[760,600],gpu=gpu,precise_keyboard_timeline=True,hold_replay_texture_reuse=True,missing_psi_and_disk=True,off_viewport_stopped=True,theme_switch_gpu=True,errors=errors)),flush=True);app.exit(0)
+ except Exception as error:
+  print(json.dumps(dict(failed=str(error),errors=errors)),flush=True);app.exit(1)
+QTimer.singleShot(200,check);raise SystemExit(app.exec())

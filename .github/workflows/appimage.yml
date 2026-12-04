@@ -81,7 +81,7 @@ jobs:
             --appimagetool /tmp/appimagetool \
             --runtime-file /tmp/appimage-runtime --work /tmp/obs-appimage
           test -s "dist/$IMAGE"
-      - name: Validate runtime and six themes
+      - name: Validate runtime and all bundled themes
         env:
           QT_QPA_PLATFORM: offscreen
           VERSION: ${{ steps.meta.outputs.version }}
@@ -92,7 +92,7 @@ jobs:
           binary="$PWD/dist/$IMAGE"
           actual="$("$binary" --appimage-extract-and-run --version)"
           test "$actual" = "Observatory $VERSION"
-          for theme in modern receiver atlas process-orbit isobar meridian; do
+          for theme in $(/tmp/obs-buildenv/bin/python -c 'from theme_packages import BUNDLED; print(" ".join(BUNDLED))'); do
             timeout 60s "$binary" --appimage-extract-and-run \
               --profile "$RUNNER_TEMP/smoke-$theme" --theme "$theme" \
               --renderer software --window-size 1200x1000 --smoke \

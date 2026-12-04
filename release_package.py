@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import tarfile
 
-MODULES=('main','process_sampler','process_details','rows_model','workloads','histories','recordings','terminal_ui','preferences','preferences_io','alerts','alert_targets','hardware','io_sampler','notifications','temperature','tray','theme_packages','app_paths','startup','instance','release_package','terrain_renderer','pressure','evidence')
+MODULES=('main','process_sampler','process_details','rows_model','workloads','histories','recordings','terminal_ui','preferences','preferences_io','alerts','alert_targets','hardware','io_sampler','notifications','temperature','tray','theme_packages','app_paths','startup','instance','release_package','terrain_renderer','phase_portrait','pressure','evidence')
 DOCS=('Shell.qml','Diagnostics.qml','AlertCenter.qml','ProcessInspector.qml','README.md','INSTALL.md','THEMES.md','THEME-AUTHORING.md','VERSION','requirements.txt','install.py')
 
 

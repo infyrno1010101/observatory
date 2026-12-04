@@ -305,6 +305,8 @@ class Monitor(QObject):
         self.player = QTimer(self)
         self.player.setInterval(50)
         self.player.timeout.connect(self.playTick)
+        from phase_portrait import PortraitModel
+        self.portrait = PortraitModel(self)
 
     def visibleSamples(self):
         if self.replay is not None:
@@ -377,13 +379,16 @@ class Monitor(QObject):
         samples = self.visibleSamples()
         result = dict(samples[self.position] if self.replay is not None else self.frozen if self.frozen is not None else self.current)
         devices=alert_targets.gpu_list(result)
-        selected_gpu=next((g for g in devices if g.get('id')==self.display_gpu_id),None)
-        if selected_gpu is None and not self.display_gpu_id:selected_gpu=devices[0] if devices else result.get('gpu')
-        if selected_gpu is None:selected_gpu={'available':False,'name':'Selected GPU unavailable','reason':'Selected GPU is missing in this sample','id':self.display_gpu_id}
+        gpu_choice=self.display_gpu_id
+        if not gpu_choice and self.theme_data['id'] in ('attractor','shared-attractor'):
+            gpu_choice=self.portrait.state.get('gpuId','')
+        selected_gpu=next((g for g in devices if g.get('id','index:0')==gpu_choice),None)
+        if selected_gpu is None and not gpu_choice:selected_gpu=devices[0] if devices else result.get('gpu')
+        if selected_gpu is None:selected_gpu={'available':False,'name':'Selected GPU unavailable','reason':'Selected GPU is missing in this sample','id':gpu_choice}
         result['gpu']=selected_gpu
         gpu_identity=selected_gpu.get('id','index:0') if selected_gpu else 'index:0'
         def gpu_value(sample, key='util'):
-            device=next((g for g in alert_targets.gpu_list(sample) if g.get('id')==gpu_identity),None)
+            device=next((g for g in alert_targets.gpu_list(sample) if g.get('id','index:0')==gpu_identity),None)
             return device.get(key) if device else None
         sensor_inventory={row['id']:row['label'] for sample in samples for row in sample.get('temperatures',[])} if not orbit_only or self.display_temperature_id != '@gpu' else {}
         thermal_choices=[{'id':'@gpu','name':'GPU · '+selected_gpu.get('name','Unavailable')}]+[{'id':key,'name':label} for key,label in sensor_inventory.items()]
@@ -426,7 +431,7 @@ class Monitor(QObject):
                       gpuTemperatureHistory=[gpu_value(s,'temperature') for s in samples],
                       gpuPowerHistory=[gpu_value(s,'power') for s in samples],
                       gpuFanHistory=[gpu_value(s,'fan') for s in samples])
-        if self.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian'):
+        if self.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian', 'attractor', 'shared-attractor'):
             families = result.get('families', [])
             position = result['position']
             prior = samples[position - 1].get('families', []) if position > 0 else []
@@ -1166,6 +1171,9 @@ def main():
     engine = QQmlApplicationEngine()
     from terrain_renderer import TerrainProvider
     engine.addImageProvider('terrain', TerrainProvider(monitor))
+    from phase_portrait import PortraitProvider
+    engine.addImageProvider('portrait', PortraitProvider(monitor.portrait))
+    engine.rootContext().setContextProperty('portrait', monitor.portrait)
     engine.rootContext().setContextProperty('monitor', monitor)
     errors = []
     engine.warnings.connect(lambda warnings: errors.extend(str(w) for w in warnings))
@@ -1224,7 +1232,7 @@ def main():
     collector = None if args.replay else Collector()
     if collector:
         def update_sample_interval():
-            collector.sample_wait_steps = 15 if monitor.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian') else 10
+            collector.sample_wait_steps = 15 if monitor.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian', 'attractor', 'shared-attractor') else 10
 
         update_sample_interval()
         monitor.activeThemeChanged.connect(update_sample_interval)
@@ -1259,10 +1267,12 @@ def main():
                 window = engine.rootObjects()[0]
                 window.requestActivate()
                 QTest.qWait(100)
+                if not window.property('activeLayout'):
+                    errors.append('Theme layout failed to load')
                 QMetaObject.invokeMethod(window, 'scrollToWorkloads')
                 QTest.qWait(120)
                 def visual_item(name):
-                    if window.property('activeLayout') in ('process-orbit', 'isobar', 'meridian'):
+                    if window.property('activeLayout') in ('process-orbit', 'isobar', 'meridian', 'attractor'):
                         # Avoid traversing dynamic Orbit delegates through PySide type discovery.
                         return window.findChild(QQuickItem, name)
                     pending = [window.contentItem()]
@@ -1295,7 +1305,7 @@ def main():
                             QTest.qWait(40)
                         else:
                             errors.append('Family drill-down control missing')
-                elif (window.property('activeLayout') not in ('process-orbit', 'isobar', 'meridian') and
+                elif (window.property('activeLayout') not in ('process-orbit', 'isobar', 'meridian', 'attractor') and
                       visual_item('processList') and visual_item('processList').property('count')):
                     errors.append('Process delegate not found')
                 QMetaObject.invokeMethod(window, 'scrollToWorkloads')

@@ -7,7 +7,7 @@ import stat
 import tempfile
 import zipfile
 
-BUNDLED=('modern','receiver','atlas','process-orbit','isobar','meridian')
+BUNDLED=('modern','receiver','atlas','process-orbit','isobar','meridian','attractor')
 COLORS=('background','surface','raised','line','text','muted','accent','secondary')
 MAX_BYTES=32*1024*1024
 MAX_FILES=256

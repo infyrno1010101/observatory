@@ -52,6 +52,16 @@ class HistoryTests(unittest.TestCase):
         self.assertTrue(monitor.state['held'])
         self.assertEqual(monitor.state['monotonic'], 1)
 
+    def test_attractor_default_gpu_matches_film_when_inventory_reorders(self):
+        monitor=Monitor('attractor')
+        a=sample(1);a['gpus']=[{'id':'a','util':10.},{'id':'b','util':20.}]
+        b=sample(2);b['gpus']=[{'id':'b','util':30.},{'id':'a','util':40.}]
+        monitor.accept(a);monitor.accept(b);monitor.inspect(0)
+        state=monitor.orbitState
+        self.assertEqual(monitor.portrait.state['gpuId'],'b')
+        self.assertEqual(state['gpu']['id'],'b')
+        self.assertEqual(state['gpuHistory'],[20.,30.])
+
     def test_theme_paths_cannot_escape_bundled_directory(self):
         for value in ('../modern', '/tmp/example', 'modern/../../example'):
             with self.assertRaises(ValueError):
