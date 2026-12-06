@@ -42,8 +42,8 @@ ApplicationWindow {
     property url layoutUrl:monitor.activeTheme.layoutUrl
     readonly property bool settingsOpen:settings.visible || alertCenter.visible || processInspector.visible || diagnostics.visible
     property bool ready:false
-    readonly property bool cinematic: activeLayout === 'attractor'
-    readonly property bool futureOnGpu: (activeLayout === 'isobar' || activeLayout === 'meridian' || activeLayout === 'attractor') && desktop.item.gpuField
+    readonly property bool cinematic: (activeLayout === 'attractor' || activeLayout === 'event-horizon')
+    readonly property bool futureOnGpu: (activeLayout === 'isobar' || activeLayout === 'meridian' || (activeLayout === 'attractor' || activeLayout === 'event-horizon')) && desktop.item.gpuField
     readonly property bool orbitOnGpu: activeLayout === 'process-orbit' && desktop.item.gpuField
     property string activeLayout:desktop.item ? desktop.item.layoutIdentity : ''
     function loadLayout(){
@@ -217,8 +217,8 @@ ApplicationWindow {
             SettingSwitch { objectName:'settingsCompact' ;text:'Compact layout';checked:shell.compact;onClicked:shell.compact=checked }
             SettingLabel { text:'Field animation quality' }
             SettingPicker { objectName:'atlasQualitySetting';Layout.fillWidth:true;model: ['Off',
-                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Efficient · 20 fps' : shell.activeLayout === 'attractor' ? 'Efficient · static software' : shell.activeLayout === 'process-orbit' ? 'Efficient · 12 fps' : 'Efficient · 10 fps',
-                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Smooth · 60 fps' : shell.activeLayout === 'attractor' ? 'Smooth · static software' : shell.activeLayout === 'process-orbit' ? 'Smooth · 24 fps' : 'Smooth · 30 fps'];currentIndex:shell.atlasQuality;onActivated:function(index){shell.atlasQuality=index};Accessible.name:'Field animation quality' }
+                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Efficient · 20 fps' : shell.cinematic ? 'Efficient · static software' : shell.activeLayout === 'process-orbit' ? 'Efficient · 12 fps' : 'Efficient · 10 fps',
+                        (shell.orbitOnGpu || shell.futureOnGpu) ? 'Smooth · 60 fps' : shell.cinematic ? 'Smooth · static software' : shell.activeLayout === 'process-orbit' ? 'Smooth · 24 fps' : 'Smooth · 30 fps'];currentIndex:shell.atlasQuality;onActivated:function(index){shell.atlasQuality=index};Accessible.name:'Field animation quality' }
             SettingLabel { Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:11;text:'Off keeps readings live without field motion. Efficient uses less CPU; Smooth uses more CPU for smoother motion.' }
             SettingSwitch { objectName:'settingsMotion';text:'Animate controls and needles';checked:shell.motionEnabled;onClicked:shell.motionEnabled=checked }
             SettingLabel { text:'Layout preset';font.bold:true }

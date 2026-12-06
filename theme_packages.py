@@ -7,7 +7,7 @@ import stat
 import tempfile
 import zipfile
 
-BUNDLED=('modern','receiver','atlas','process-orbit','isobar','meridian','attractor')
+BUNDLED=('modern','receiver','atlas','process-orbit','isobar','meridian','attractor','event-horizon')
 COLORS=('background','surface','raised','line','text','muted','accent','secondary')
 MAX_BYTES=32*1024*1024
 MAX_FILES=256
@@ -116,17 +116,18 @@ def export(folder, target, root=None):
     folder=Path(folder);data=manifest(folder);files=checked_files(folder);target=Path(target)
     if target.exists():raise ValueError('Export destination already exists')
     if target.resolve().is_relative_to(folder.resolve()):raise ValueError('Export destination must be outside theme source')
-    # The vintage renderer shares the modern trace component. Bundle that dependency.
-    receiver=root is not None and folder.resolve()==(Path(root)/'themes/receiver').resolve()
+    # Bundle explicit shared QML dependencies when exporting built-in themes.
+    dependency={'receiver':'modern','event-horizon':'attractor'}.get(data['id']) if root is not None and folder.resolve()==(Path(root)/'themes'/data['id']).resolve() else None
     shared=dict(data)
     if data['id'] in BUNDLED:shared.update(id='shared-'+data['id'],name=data['name']+' (shared)',version=2,api=2)
     with zipfile.ZipFile(target,'x',compression=zipfile.ZIP_DEFLATED) as archive:
         for path in files:
             name=path.relative_to(folder).as_posix()
             if name=='theme.json':archive.writestr(name,json.dumps(shared,indent=2)+'\n')
-            elif receiver and name=='Main.qml':archive.writestr(name,path.read_text().replace("'../modern'","'./modern'"))
+            elif dependency and name in ('Main.qml','Instrument.qml'):archive.writestr(name,path.read_text().replace('../'+dependency,'./'+dependency))
             else:archive.write(path,name)
-        if receiver:
-            for path in checked_files(Path(root)/'themes/modern'):
-                archive.write(path,'modern/'+path.relative_to(Path(root)/'themes/modern').as_posix())
+        if dependency:
+            source=Path(root)/'themes'/dependency
+            for path in checked_files(source):
+                archive.write(path,dependency+'/'+path.relative_to(source).as_posix())
     return target

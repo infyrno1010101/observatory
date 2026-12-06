@@ -35,7 +35,7 @@ Item {
                             ShaderEffect {
                                 objectName:"attractorShader"
                                 property variant source:texture
-                                property real phase:view.phase
+                                property real phase:view.phase%Math.PI
                                 property vector2d fieldSize:Qt.vector2d(width,height)
                                 property real plane:view.channel
                                 property real count:view.portraitData.count

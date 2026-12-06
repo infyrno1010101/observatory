@@ -1,5 +1,6 @@
 import sys
 import unittest
+import json
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from workloads import process_families, merge_gpu_records
@@ -11,6 +12,24 @@ def proc(pid, ppid, name='worker', start=None, user='alice', gpu=None):
 
 
 class FamilyTests(unittest.TestCase):
+    def test_default_members_remain_independent_of_mutable_input(self):
+        rows=[proc(10,1),proc(11,10)]
+        groups=process_families(rows)
+        rows[0]['cpu']=99.
+        self.assertEqual(groups[0]['members'][0]['cpu'],1.)
+        self.assertEqual(groups[0]['cpu'],2.)
+
+    def test_immutable_member_sharing_preserves_payload_and_old_snapshot(self):
+        rows=[proc(10,1),proc(11,10,gpu=50)]
+        groups=process_families(rows,copy_members=False)
+        self.assertIs(groups[0]['members'][0],rows[0])
+        self.assertEqual(json.loads(json.dumps(groups)),process_families(rows))
+        next_rows=[dict(row,cpu=8.) for row in rows]
+        latest=process_families(next_rows,copy_members=False)
+        self.assertEqual(latest[0]['cpu'],16.)
+        self.assertEqual(groups[0]['cpu'],2.)
+        self.assertEqual(groups[0]['members'][0]['cpu'],1.)
+
     def test_grouping_has_exactly_one_owner_per_process(self):
         rows = [proc(1,0,'systemd',user='root'), proc(10,1,'browser',gpu=100),
                 proc(11,10,gpu=50),proc(12,11),proc(20,1,'editor'),proc(21,20)]

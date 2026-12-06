@@ -16,12 +16,17 @@ parser.add_argument('--size',default='1200x1000')
 parser.add_argument('--preset',choices=['dynamic','idle','busy','missing'],default='dynamic')
 parser.add_argument('--frames',type=int,default=60)
 parser.add_argument('--precision',action='store_true')
+parser.add_argument('--population',type=int,choices=[8,32,48],default=8)
+parser.add_argument('--view',choices=['processes','families','gpu'],default='families')
 args=parser.parse_args();theme=args.theme;out=args.out;out.mkdir(parents=True,exist_ok=True)
 class NoCollector:
     def __new__(cls): return None
 main.Collector=NoCollector
 main.socket.gethostname=lambda:'observatory-demo'
 names=['render-worker','simulation','web-engine','code-editor','media-player','terminal','compositor','services']
+names+=['service-'+str(i) for i in range(8,args.population)]
+weights=[math.exp(-j*.16) for j in range(len(names))]
+weights=[.8*v/sum(weights) for v in weights]
 
 def dynamic_sample(i):
     t=i*.21
@@ -36,8 +41,8 @@ def dynamic_sample(i):
     families=[]
     for j,name in enumerate(names):
         row=dict(pid=1000+j,started=1700000000.+j,ppid=1,user='demo',name=name,
-                 cpu=round(cpu*(.26-j*.027),1),cpuOneCore=round(cpu*(.26-j*.027)*24,1),
-                 memory=round(450+j*235+40*math.sin(t+j),1),gpuMemory=round(300+j*120,1))
+                 cpu=round(cpu*weights[j],1),cpuOneCore=round(cpu*weights[j]*24,1),
+                 memory=round(80+1800*math.exp(-j*.10)+40*math.sin(t+j),1),gpuMemory=round(300+j*120,1))
         processes.append(row)
         families.append(dict(row,count=1,gpuKnown=1,members=[dict(row)],source='Synthetic gallery family'))
     return dict(time=f'12:{(i//60)%60:02d}:{i%60:02d}',monotonic=1000+i*1.5,
@@ -69,7 +74,7 @@ def sample(i):
             s['gpus']=[s['gpu']];s['pressure']={}
         # Retained families account for 80% of machine CPU, without overstating it.
         for j,(process,family) in enumerate(zip(s['processes'],s['families'])):
-            weight=(.26-j*.027)
+            weight=weights[j]
             value=round(s['cpu']*weight,2)
             process.update(cpu=value,cpuOneCore=value*24)
             family.update(cpu=value,cpuOneCore=value*24,members=[dict(process)])
@@ -106,5 +111,5 @@ def load(engine,url):
     recorder=QTimer(window);recorder.setInterval(83);recorder.timeout.connect(capture)
     QTimer.singleShot(500,recorder.start)
 main.QQmlApplicationEngine.load=load
-sys.argv=[main.__file__,'--theme',theme,'--no-preferences','--window-size',args.size]
+sys.argv=[main.__file__,'--theme',theme,'--view',args.view,'--no-preferences','--window-size',args.size]
 raise SystemExit(main.main())

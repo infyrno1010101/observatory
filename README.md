@@ -1,26 +1,44 @@
 # Observatory
 
-A native Linux system monitor with animated GPU visualizations, live telemetry, seven complete themes, process inspection, alerts, and session replay.
+A native Linux system monitor with animated GPU visualizations, live telemetry, eight complete themes, process inspection, alerts, and session replay.
 
 Built with Python, PySide6 / Qt Quick, and psutil. NVIDIA telemetry uses NVML when available.
 
 Developed with AI assistance, including Codex implementation work and Claude and OpenCode theme design briefs. The repository is labeled `ai-assisted` to make that involvement explicit.
 
+Latest preview: [0.31.2-preview.4 — Event Horizon Stars and Wayland fixes](https://github.com/infyrno1010101/observatory/releases/tag/v0.31.2-preview.4). The [stable release remains 0.28.0](https://github.com/infyrno1010101/observatory/releases/tag/v0.28.0).
+
 ## Animated theme gallery
 
 These looping previews use synthetic CPU, GPU, memory, and workload readings. Select a theme from the dropdown or launch it with the corresponding command.
 
-### Attractor · Lightfold
+### Event Horizon
 
-A cinematic folded-light sculpture with cool opal sweeps, large floating readings and a thin history undertow. The panel grid and wireframe cube are gone. Designed through discussion and mutual review between Codex, Claude and OpenCode, following the owner's preference for a sleek, cinematic look.
+![Event Horizon Stars animated preview](docs/media/event-horizon.gif)
 
-![Attractor Lightfold animated theme preview](docs/media/attractor.gif)
+A black-hole theme designed with Claude and OpenCode. In **Stars**, up to32 real processes or ancestry families slowly spiral toward a lensed accretion disk. Color shows the selected CPU/RSS/reported GPU-memory reading on a fixed scale; core area shows relative known RSS within the matching directory. Readable caps preserve small stars, a hollow glyph marks unknown RSS, and exact readings remain in the name rail and inspector. The orbit is schematic: workloads fade back to the outside without implying termination.
+
+```bash
+python main.py --theme event-horizon --view processes
+```
+
+Hover or select a star to pin it for inspection. **Tracks** retains the original numbered workload view; Alt+S switches views. Hold freezes the current layout; timeline inspection and replay use repeatable sample positions. GPU geometry keeps per-frame animation off Python; a static software fallback preserves selection and unavailable readings. [Design and collaboration notes](themes/event-horizon/DESIGN.md). Available in the [0.31.2-preview.4 prerelease](https://github.com/infyrno1010101/observatory/releases/tag/v0.31.2-preview.4).
+
+Cool slate-indigo dust adds depth behind the scene without adding fake process markers. The atmosphere is a cached static texture, with quiet areas behind names and charts. Toggle **Atmospheric background** in **How to read** for the plain view; this choice lasts until the theme is reloaded. [Asset and rendering notes](themes/event-horizon/ASSETS.md).
+
+### Attractor · Workload currents
+
+![Attractor workload currents animated preview](docs/media/attractor.gif)
+
+Each luminous curve represents a named process or ancestry family. Its color and thickness show the selected CPU, resident-memory, or reported GPU-memory reading on a fixed, labeled scale. Click a curve or name to inspect its exact PID/start-time identity and measured history. Switch grouping, filter by name or PID, and use Hold or replay to inspect an earlier sample.
 
 ```bash
 python main.py --theme attractor
 ```
 
-The sculpture is schematic: CPU adds ice light, RAM subtly sets its width, GPU adds a periwinkle edge and measured CPU pressure adds amber. Missing readings stay unknown. **Precision** (Alt+P) reveals the measured phase portraits, raw axes and exact timeline selection. [Design and measurement semantics](themes/attractor/DESIGN.md).
+CPU is a percentage of the whole machine; RSS may include shared pages. GPU memory is reported across devices, with `≥` marking partial family readings. Gray dashed curves mean unknown, while measured zero stays blue. Sweeping highlights emphasize nonzero readings at a fixed speed; they do not depict data transfers. **System phases** (Alt+P) opens the existing measured phase portraits. [Design and measurement semantics](themes/attractor/DESIGN.md).
+
+Included in the 0.31.2-preview.4 prerelease. The stable v0.28.0 release retains the earlier Lightfold design.
 
 ### Process Orbit
 
@@ -103,7 +121,7 @@ For a user-local desktop launcher, run the installer with the interpreter that h
 python install.py --python "$(command -v python)"
 ```
 
-The desktop supports Wayland and windows down to 760×600. Qt selects the graphics backend automatically. GPU-capable themes activate their shaders when supported. `--renderer software` uses the software scene graph. Isobar and Meridian display static geometry in software mode. Attractor preserves its measured path with a static software fallback.
+The desktop supports Wayland and windows down to 760×600. Qt selects the graphics backend automatically. On Wayland, automatic rendering uses Qt’s basic render loop to avoid cross-thread rendering waits and high-refresh control-animation bursts; shaders still run on the GPU. An explicit `QSG_RENDER_LOOP` environment override is respected. GPU-capable themes activate their shaders when supported. `--renderer software` uses the software scene graph. Isobar and Meridian display static geometry in software mode. Attractor preserves its measured path with a static software fallback.
 
 See [installation and update instructions](INSTALL.md).
 
@@ -143,10 +161,10 @@ CPU percentages use whole-machine capacity. Process RSS can include shared pages
 | Ctrl+F | Focus workload search |
 | Ctrl+, | Open Settings |
 | Theme dropdown | Switch themes during live monitoring or replay |
-| Alt+P (Attractor) | Switch Lightfold / Precision |
+| Alt+P (Attractor) | Switch workload currents / system phases |
 | Alt+1–4 (Attractor) | Select a resource |
 
-Motion pauses in Hold, replay, and hidden or minimized windows. Smooth GPU visualizations target approximately 60 fps on supported hardware. Frame rate and CPU use depend on the renderer, window size, device, and workload. Process Orbit, Isobar, Meridian, and Attractor wait 1.5 seconds between telemetry scans.
+Motion pauses in Hold, replay, and hidden or minimized windows. Smooth GPU visualizations target approximately 60 fps on supported hardware. Frame rate and CPU use depend on the renderer, window size, device, and workload. Process Orbit, Isobar, Meridian, Attractor, and Event Horizon wait 1.5 seconds between telemetry scans.
 
 ## Themes and packages
 

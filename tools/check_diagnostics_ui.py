@@ -10,9 +10,11 @@ from PySide6.QtQuick import QQuickItem
 from main import Monitor,ROOT
 from terrain_renderer import TerrainProvider
 from phase_portrait import PortraitProvider
+from workload_flow import WorkloadFlowProvider
+from process_stars import ProcessStarsProvider
 from evidence import EvidenceStore
 
-app=QApplication([]);m=Monitor();e=QQmlApplicationEngine();e.addImageProvider('terrain',TerrainProvider(m));e.addImageProvider('portrait',PortraitProvider(m.portrait));e.rootContext().setContextProperty('portrait',m.portrait);e.rootContext().setContextProperty('monitor',m)
+app=QApplication([]);m=Monitor();e=QQmlApplicationEngine();e.addImageProvider('terrain',TerrainProvider(m));e.addImageProvider('portrait',PortraitProvider(m.portrait));e.addImageProvider('workloadflow',WorkloadFlowProvider(m.flow));e.rootContext().setContextProperty('workloadFlow',m.flow);e.addImageProvider('processstars',ProcessStarsProvider(m.stars));e.rootContext().setContextProperty('processStars',m.stars);e.rootContext().setContextProperty('portrait',m.portrait);e.rootContext().setContextProperty('monitor',m)
 errors=[];e.warnings.connect(lambda warnings:errors.extend(str(w) for w in warnings));e.load(QUrl.fromLocalFile(str(ROOT/'Shell.qml')));w=e.rootObjects()[0];w.resize(760,600);w.setProperty('atlasQuality',2)
 folder=tempfile.TemporaryDirectory(prefix='observatory-ui-');m.evidence=EvidenceStore(folder.name)
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
@@ -28,7 +30,7 @@ def click(name):
  QTest.mouseClick(w,Qt.LeftButton,pos=point.toPoint());QTest.qWait(100)
 def check():
  try:
-  for theme in ['modern','receiver','atlas','process-orbit','isobar','meridian','attractor']:
+  for theme in ['modern','receiver','atlas','process-orbit','isobar','meridian','attractor','event-horizon']:
    print('Checking',theme,flush=True)
    m.setTheme(theme);m.last_received=time.monotonic();m.freshnessChanged.emit();QTest.qWait(180)
    assert w.property('activeLayout')==({'modern':'observatory-grid','receiver':'receiver-console','atlas':'signal-atlas'}.get(theme,theme)),w.property('activeLayout')
@@ -59,7 +61,7 @@ def check():
   point=sample(120);point['cpu']=95.;m.accept(point)
   evidence=m.alerts.events[-1]['evidence']['id'];m.openAlertEvidence(evidence);assert m.replay and m.visibleSample()['cpu']==95.
   assert not errors,errors
-  print(json.dumps({'themes':7,'size':[760,600],'hold_resume_buttons_and_space':True,'diagnostics':True,'stale':True,'alert_evidence':True,'errors':errors}),flush=True);app.exit(0)
+  print(json.dumps({'themes':8,'size':[760,600],'hold_resume_buttons_and_space':True,'diagnostics':True,'stale':True,'alert_evidence':True,'errors':errors}),flush=True);app.exit(0)
  except Exception as error:
   print(json.dumps({'failed':str(error),'errors':errors}),flush=True);app.exit(1)
 QTimer.singleShot(200,check);status=app.exec();folder.cleanup();raise SystemExit(status)

@@ -14,7 +14,11 @@ def merge_gpu_records(records):
     return merged
 
 
-def process_families(rows):
+def process_families(rows, *, copy_members=True):
+    """Group one snapshot; immutable publishers may share its member records.
+
+    Independent copies remain the default for callers that reuse/mutate rows.
+    """
     by_pid = {row['pid']: row for row in rows}
     roots = {}
     for row in rows:
@@ -60,5 +64,6 @@ def process_families(rows):
             if group[key] is not None:
                 group[key] = round(group[key], 1)
         group['members'].sort(key=lambda member: member['pid'])
-        group['members'] = [dict(member) for member in group['members'][:32]]
+        members=group['members'][:32]
+        group['members'] = [dict(member) for member in members] if copy_members else members
     return sorted(groups.values(), key=lambda group: (group['cpu'] if group['cpu'] is not None else -1, group['memory']), reverse=True)

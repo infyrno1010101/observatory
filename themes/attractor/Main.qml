@@ -3,16 +3,33 @@ import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Projection.js" as Projection
-import "LightfoldGeometry.js" as LightGeometry
 
 Item {
     id: deckView
-    objectName: "attractorRoot"
+    objectName: themeIdentity+"Root"
     required property var host
-    readonly property string layoutIdentity: "attractor"
+    property string themeIdentity:"attractor"
+    property string themeTitle:"Attractor"
+    property bool sceneActive:currents.active
+    property string readingCaption:"Every ribbon is a real workload · how to read"
+    property string mappingTitle:"Reading the workload currents"
+    property string mappingIntro:"Each ribbon is one named workload in the current process directory. Color and width use the fixed resource scale shown below the ribbons. CPU is a percentage of whole-machine capacity. Memory is RSS in MiB; a family shows Σ RSS, so shared pages can be counted more than once. Reported GPU memory is across devices; ≥ means an incomplete family report."
+    property string mappingDetails:"Click a name or ribbon, or focus its name and press Enter, to inspect its real PID and start-time identity. Gray dashed ribbons mean unknown readings; measured zero stays blue. The moving light is emphasis, not data-transfer speed. Hold and replay show the selected sample. Families are current ancestry groups, keyed by root PID and start time; changing roots creates a different family. A lane marked new to view is not necessarily a newly started process. Colors saturate at the top of the displayed scale while the exact value stays visible. The view is bounded to 12 workloads from the directory, rather than every operating-system process."
+    property string footerCaption:"Workload currents · names and colors come from the selected sample"
+    property real sceneExtraHeight:0
+    property Component sceneSwitch:null
+    property Component sceneOptions:null
+    property Component backgroundComponent:null
+    readonly property rect sceneBounds:Qt.rect(page.x+hero.x,page.y+hero.y-page.contentY,hero.width,hero.height)
+    property var workloadState:workloadFlow.state
+    property Component workloadComponent:Component { WorkloadScene { view:deckView } }
+    readonly property string layoutIdentity:themeIdentity
     readonly property var s: monitor.orbitState
     readonly property var portraitData: portrait.state
     readonly property var samples: s.sampleTimes || []
+    readonly property var currents: workloadState
+    readonly property int resourceSort: host.sortMode
+    onResourceSortChanged: monitor.setSort(resourceSort)
     readonly property var families: s.orbitWorkloads ? s.orbitWorkloads.rows : []
     readonly property bool small: width < 1000
     property color accent: "#c2eaf1"
@@ -37,7 +54,7 @@ Item {
     readonly property int position: Math.max(0, Math.min(s.position || 0, points.length-1))
     readonly property var selected: points[position] || ({valid:false,x:null,y:null,nx:0,ny:0,t:1})
     readonly property color tint: channel === 3 ? secondary : accent
-    readonly property bool selectorOpen: mappingInfo.visible || themePicker.popup.visible || diskPicker.popup.visible || viewPicker.popup.visible || sortPicker.popup.visible || historyMetric.popup.visible
+    readonly property bool selectorOpen: flowViewPicker.popup.visible || flowMetricPicker.popup.visible || mappingInfo.visible || themePicker.popup.visible || diskPicker.popup.visible || viewPicker.popup.visible || sortPicker.popup.visible || historyMetric.popup.visible
     readonly property bool motion: visible && host.visible && host.visibility !== Window.Minimized && host.motionEnabled && host.atlasQuality > 0 && !host.settingsOpen && !selectorOpen && !monitor.freshness.stale && !s.held && !s.replaying
     readonly property int viewMode: host.viewMode
     onViewModeChanged: monitor.setView(viewMode)
@@ -46,11 +63,18 @@ Item {
     function reading(index) { return portraitData.planes[index].points[position] || ({x:null,y:null,nx:0,ny:0}) }
     function has(value) { return typeof value === "number" && isFinite(value) }
     function normal(value) { return has(value) ? Math.max(0,Math.min(1,value/100)) : 0 }
-    readonly property vector4d sceneReadings:Qt.vector4d(normal(reading(0).x),normal(reading(1).x),normal(reading(3).x),normal(reading(0).y))
-    readonly property vector4d sceneKnown:Qt.vector4d(has(reading(0).x)?1:0,has(reading(1).x)?1:0,has(reading(3).x)?1:0,has(reading(0).y)?1:0)
     function focusPlane(index) { channel=index; var control=scopeRepeater.itemAt(index); if(control)control.forceActiveFocus() }
     function xy(p) { return Projection.point(p, flat, detail) }
+    function selectCurrent(row) { monitor.select(row.pid,row.started,row.kind); scrollToInspector() }
+    function setCurrentView(index,picker) {
+        if(index===3){if(!s.selectedRecord || !s.selection || s.selection.kind!=="family"){picker.currentIndex=Qt.binding(function(){return host.viewMode});return}monitor.focusFamily(s.selectedRecord.pid,s.selectedRecord.started)}
+        host.viewMode=index
+    }
     function selectFamily(row) { monitor.select(row.pid,row.started,"family"); scrollToInspector() }
+    // Model contents affect layout hints. Gate against the panel's top only,
+    // never the geometry of the children whose creation this gate controls.
+    // Already reached panels stay populated above the viewport; all are bounded.
+    function modelReached(item) { return item.y<=page.contentY+page.height }
     function reveal(item) { Qt.callLater(function() { page.contentY=Math.max(0,Math.min(item.y-8,page.contentHeight-page.height)) }) }
     function scrollToTop() { page.contentY=0 }
     function scrollToChart() { reveal(timeline) }
@@ -63,28 +87,29 @@ Item {
         return (selected.y >= 10 ? "PRESSURE PRESENT" : "LOW PRESSURE") + (high ? " / HIGH ACTIVITY" : " / BELOW HIGH ACTIVITY")
     }
     Rectangle { anchors.fill:parent; color:deckView.background }
+    Loader { anchors.fill:parent;clip:true;sourceComponent:deckView.backgroundComponent }
     Timer {
         objectName: "futureMotionTimer"
         interval: host.atlasQuality === 2 ? 17 : 50
         repeat: true
-        running: deckView.motion && deckView.gpuField && page.contentY < hero.y + hero.height && page.contentY + page.height > hero.y
+        running: deckView.motion && deckView.gpuField && (deckView.precisionMode || deckView.sceneActive) && page.contentY < hero.y + hero.height && page.contentY + page.height > hero.y
         onRunningChanged: deckView.lastTick=Date.now()
         onTriggered: { var now=Date.now(); deckView.phase+=Math.min(.1,(now-deckView.lastTick)/1000); deckView.lastTick=now; deckView.frameCount++ }
     }
     Shortcut {
         sequence: "Space"; context: Qt.ApplicationShortcut; autoRepeat:false
-        enabled: !host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !(deckView.focusedScope && deckView.focusedScope.activeFocus) && !themePicker.activeFocus && !themePicker.popup.visible && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus
+        enabled: !host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !(deckView.focusedScope && deckView.focusedScope.activeFocus) && !themePicker.activeFocus && !themePicker.popup.visible && !flowSearch.activeFocus && !flowViewPicker.activeFocus && !flowMetricPicker.activeFocus && !scrub.activeFocus && !query.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus
         onActivated: monitor.toggleHold()
     }
-    Shortcut { sequence:"Alt+1";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(0) }
-    Shortcut { sequence:"Alt+2";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(1) }
-    Shortcut { sequence:"Alt+3";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(2) }
-    Shortcut { sequence:"Alt+4";enabled:!host.settingsOpen;onActivated:deckView.focusPlane(3) }
+    Shortcut { sequence:"Alt+1";enabled:deckView.precisionMode && !host.settingsOpen;onActivated:deckView.focusPlane(0) }
+    Shortcut { sequence:"Alt+2";enabled:deckView.precisionMode && !host.settingsOpen;onActivated:deckView.focusPlane(1) }
+    Shortcut { sequence:"Alt+3";enabled:deckView.precisionMode && !host.settingsOpen;onActivated:deckView.focusPlane(2) }
+    Shortcut { sequence:"Alt+4";enabled:deckView.precisionMode && !host.settingsOpen;onActivated:deckView.focusPlane(3) }
     Shortcut { sequence:"Alt+P";enabled:!host.settingsOpen && !deckView.selectorOpen;onActivated:deckView.precisionMode=!deckView.precisionMode }
-    Shortcut { sequence:"Ctrl+F"; enabled:!host.settingsOpen; onActivated:{scrollToWorkloads();query.forceActiveFocus()} }
+    Shortcut { sequence:"Ctrl+F"; enabled:!host.settingsOpen; onActivated:{scrollToTop();flowSearch.forceActiveFocus()} }
     Shortcut { sequence:"Ctrl+S"; enabled:!host.settingsOpen; onActivated:monitor.saveWindow() }
-    Shortcut { sequence:"Left"; enabled:!host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !scrub.activeFocus && !query.activeFocus && !themePicker.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus; onActivated:monitor.step(-1) }
-    Shortcut { sequence:"Right"; enabled:!host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !scrub.activeFocus && !query.activeFocus && !themePicker.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus; onActivated:monitor.step(1) }
+    Shortcut { sequence:"Left"; enabled:!host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !flowSearch.activeFocus && !flowViewPicker.activeFocus && !flowMetricPicker.activeFocus && !scrub.activeFocus && !query.activeFocus && !themePicker.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus; onActivated:monitor.step(-1) }
+    Shortcut { sequence:"Right"; enabled:!host.settingsOpen && !deckView.selectorOpen && !sortPicker.activeFocus && !historyMetric.activeFocus && !flowSearch.activeFocus && !flowViewPicker.activeFocus && !flowMetricPicker.activeFocus && !scrub.activeFocus && !query.activeFocus && !themePicker.activeFocus && !viewPicker.activeFocus && !diskPicker.activeFocus; onActivated:monitor.step(1) }
     component Copy: Text {
         color:deckView.ink;font.family:"sans-serif";font.pixelSize:13
         textFormat:Text.PlainText;elide:Text.ElideRight
@@ -152,14 +177,19 @@ Item {
     }
     Popup {
         id:mappingInfo;objectName:"lightfoldMappingInfo"
-        parent:Overlay.overlay;anchors.centerIn:parent;width:Math.min(440,host.width-40);padding:22;focus:true
+        parent:Overlay.overlay;anchors.centerIn:parent;width:Math.min(440,host.width-40);height:Math.min(host.height-40,contentItem.implicitHeight+44);padding:22;focus:true
         background:Rectangle { radius:20;color:"#101923";border.color:"#2a3946" }
-        contentItem:ColumnLayout {
-            spacing:14
-            Copy { text:"Lightfold";font.pixelSize:24 }
-            Copy { Layout.fillWidth:true;elide:Text.ElideNone;wrapMode:Text.WordWrap;text:"The sculpture is schematic. Its slow movement and white sweeps are decorative and continue at idle. CPU adds ice light; RAM changes the ribbon width within ±12%; GPU adds a violet edge. CPU PSI ≥10% adds amber. Missing inputs skip their measured accent.";font.pixelSize:13 }
-            Copy { Layout.fillWidth:true;elide:Text.ElideNone;wrapMode:Text.WordWrap;text:"Use Precision for measured coordinates, units and gaps. The history strip selects exact samples. No ribbon represents a core or workload.";font.pixelSize:13;color:deckView.muted }
+        contentItem:Flickable {
+            implicitHeight:mappingBody.implicitHeight;contentHeight:mappingBody.implicitHeight;clip:true;boundsBehavior:Flickable.StopAtBounds
+            ScrollBar.vertical:ScrollBar{}
+            ColumnLayout {
+            id:mappingBody;width:parent.width;spacing:14
+            Copy { text:deckView.mappingTitle;font.pixelSize:23 }
+            Copy { Layout.fillWidth:true;elide:Text.ElideNone;wrapMode:Text.WordWrap;text:deckView.mappingIntro;font.pixelSize:13 }
+            Copy { Layout.fillWidth:true;elide:Text.ElideNone;wrapMode:Text.WordWrap;text:deckView.mappingDetails;font.pixelSize:13;color:deckView.muted }
+            Loader { sourceComponent:deckView.sceneOptions;visible:sourceComponent!==null;Layout.fillWidth:true;Layout.preferredHeight:item ? item.implicitHeight : 0 }
             Action { text:"Close";onClicked:mappingInfo.close();Layout.alignment:Qt.AlignRight }
+            }
         }
     }
     Flickable {
@@ -171,80 +201,76 @@ Item {
             id:deck;width:page.width;spacing:24
             RowLayout {
                 Layout.fillWidth:true
-                Copy { Layout.fillWidth:true;text:"Attractor";font.pixelSize:deckView.small ? 23 : 27;font.letterSpacing:.3;font.weight:Font.Light }
+                Copy { Layout.fillWidth:true;text:deckView.themeTitle;font.pixelSize:deckView.small ? 23 : 27;font.letterSpacing:.3;font.weight:Font.Light }
                 Picker { id:themePicker;objectName:"themePicker";Layout.preferredWidth:deckView.small ? 180 : 210;model:monitor.themeChoices;textRole:"name";valueRole:"id";currentIndex:monitor.themeIndex;onActivated:monitor.setTheme(currentValue);Accessible.name:"Theme" }
             }
             RowLayout {
-                Layout.fillWidth:true;spacing:4
+                Layout.fillWidth:true;spacing:8
                 RowLayout {
-                    objectName:"phaseScopeRail"
-                    Layout.fillWidth:true;spacing:0
+                    visible:!deckView.precisionMode;Layout.fillWidth:true;spacing:8
+                    Picker { id:flowViewPicker;objectName:"currentViewPicker";Layout.preferredWidth:deckView.small ? 135 : 180;model:["Processes","Families","GPU processes","Family members"];currentIndex:host.viewMode;onActivated:index=>deckView.setCurrentView(index,flowViewPicker);Accessible.name:"Workload grouping" }
+                    Picker { id:flowMetricPicker;objectName:"currentMetricPicker";Layout.preferredWidth:deckView.small ? 132 : 180;model:["CPU","Memory · RSS","GPU memory"];currentIndex:deckView.currents.metric;enabled:host.viewMode!==2;onActivated:index=>{host.sortMode=index;monitor.setSort(index)};Accessible.name:"Ribbon resource metric";ToolTip.visible:hovered && !enabled;ToolTip.text:"GPU processes are ranked by reported GPU memory" }
+                    TextField {
+                        id:flowSearch;objectName:"currentFilter";Layout.fillWidth:true;implicitHeight:34
+                        text:host.filterText;placeholderText:"Name or PID";color:deckView.ink;placeholderTextColor:deckView.muted;font.pixelSize:12
+                        onTextChanged:{host.filterText=text;monitor.setFilter(text)}
+                        background:Rectangle { color:"transparent";Rectangle { anchors.bottom:parent.bottom;width:parent.width;height:1;color:flowSearch.activeFocus ? deckView.accent : "#253441" } }
+                        Accessible.name:"Filter workload currents"
+                    }
+                }
+                RowLayout {
+                    objectName:"phaseScopeRail";visible:deckView.precisionMode;Layout.fillWidth:true;spacing:0
                     Repeater { id:scopeRepeater;model:4;Scope { required property int index;channelIndex:index;Layout.fillWidth:true;Layout.maximumWidth:115 } }
                 }
-                Action { id:precisionButton;objectName:"precisionToggle";text:deckView.precisionMode ? "Lightfold" : "Precision";checked:deckView.precisionMode;onClicked:deckView.precisionMode=!deckView.precisionMode;Accessible.name:"Toggle Precision view";ToolTip.visible:hovered;ToolTip.text:"Measured phase portrait · Alt+P" }
+                Loader { visible:!deckView.precisionMode && sourceComponent!==null;sourceComponent:deckView.sceneSwitch;Layout.preferredWidth:item ? item.implicitWidth : 0;Layout.preferredHeight:34 }
+                Action { id:precisionButton;objectName:"precisionToggle";text:deckView.precisionMode ? "Currents" : "System phases";checked:deckView.precisionMode;onClicked:deckView.precisionMode=!deckView.precisionMode;Accessible.name:"Toggle system phase view";ToolTip.visible:hovered;ToolTip.text:"System phase portrait · Alt+P" }
+            }
+            RowLayout {
+                visible:!deckView.precisionMode;Layout.fillWidth:true
+                Copy { Layout.fillWidth:true;text:deckView.currents.title;font.pixelSize:13 }
+                Micro { text:deckView.currents.visibleCount+" / "+deckView.currents.directoryCount+" · "+deckView.currents.scope }
             }
             Item {
                 id:hero;objectName:"attractorHero"
-                Layout.fillWidth:true;Layout.preferredHeight:deckView.small ? 300 : 440
+                Layout.fillWidth:true;Layout.preferredHeight:(deckView.small ? 300 : 440)+deckView.sceneExtraHeight
                 clip:true
-                Item {
-                    id:scene
-                    anchors.fill:parent;visible:!deckView.precisionMode
-                    Item {
-                        id:sculpture;x:parent.width*(deckView.small ? .24 : .23);width:parent.width-x;height:parent.height
-                        Loader { anchors.fill:parent;sourceComponent:deckView.gpuField ? foldGpu : foldStatic }
-                        Component {
-                            id:foldGpu
-                            Lightfold { phase:deckView.phase;readings:deckView.sceneReadings;known:deckView.sceneKnown;onStatusChanged:if(status===ShaderEffect.Error)deckView.shaderFailed=true }
-                        }
-                        Component {
-                            id:foldStatic
-                            Canvas {
-                                property vector4d readings:deckView.sceneReadings
-                                property vector4d known:deckView.sceneKnown
-                                onReadingsChanged:requestPaint()
-                                onKnownChanged:requestPaint()
-                                onWidthChanged:requestPaint()
-                                onHeightChanged:requestPaint()
-                                onPaint:{
-                                    var c=getContext("2d");c.reset()
-                                    for(var strand=0;strand<64;strand++){
-                                        var v=strand/63*2-1
-                                        c.strokeStyle="rgba(185,215,229,"+(.15+.16*Math.abs(v)+readings.x*known.x*.10)+")";c.lineWidth=1.2;c.beginPath()
-                                        for(var step=0;step<=64;step++){
-                                            var q=LightGeometry.point(step/64,v,width,height,0,readings.y,known.y>0)
-                                            if(!step)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y)
-                                        }c.stroke()
-                                    }
-                                    if(known.z>0 && readings.z>0){c.strokeStyle="rgba(166,181,255,"+(.25*readings.z)+")";c.lineWidth=2;c.beginPath();for(var j=0;j<=64;j++){var r=LightGeometry.point(j/64,1,width,height,0,readings.y,known.y>0);if(j)c.lineTo(r.x,r.y);else c.moveTo(r.x,r.y)}c.stroke()}
-                                    if(known.w>0 && readings.w>=.1){c.strokeStyle="#ffbd73";c.lineWidth=1;c.beginPath();for(var k=0;k<=64;k++){var a=LightGeometry.point(k/64,-1,width,height,0,readings.y,known.y>0);if(k)c.lineTo(a.x,a.y);else c.moveTo(a.x,a.y)}c.stroke()}
-                                }
-                            }
-                        }
-                    }
-                    Column {
-                        x:0;y:deckView.small ? 30 : 54;width:parent.width*(deckView.small ? .30 : .31);spacing:deckView.small ? 10 : 14
-                        Copy { width:parent.width;text:deckView.channel===2 ? "Storage / "+deckView.portraitData.diskLabel : ["Processor","Memory","Storage","Graphics"][deckView.channel];color:deckView.muted;font.pixelSize:12 }
-                        Copy { width:parent.width;text:deckView.has(deckView.selected.x) ? deckView.selected.x.toFixed(1)+(deckView.channel===2 ? "" : "%") : "—";font.family:"sans-serif";font.weight:Font.Light;font.pixelSize:deckView.small ? 36 : 66;color:deckView.ink }
-                        Copy { width:parent.width;text:(deckView.channel===2 ? "MiB/s · " : "")+["CPU PSI avg10 ","Memory PSI avg10 ","I/O PSI avg10 ","VRAM "][deckView.channel]+deckView.percent(deckView.selected.y);color:deckView.channel!==3 && deckView.has(deckView.selected.y) && deckView.selected.y>=10 ? deckView.warm : deckView.muted;font.pixelSize:12 }
-                        Item { width:1;height:deckView.small ? 2 : 16 }
-                        Row { spacing:18
-                            Column { spacing:4;Copy{text:"RAM";font.pixelSize:11;color:deckView.muted}Copy{text:deckView.percent(deckView.reading(1).x);font.pixelSize:deckView.small ? 18 : 24;color:"#b5dbd9"} }
-                            Column { spacing:4;Copy{text:"GPU";font.pixelSize:11;color:deckView.muted}Copy{text:deckView.percent(deckView.reading(3).x);font.pixelSize:deckView.small ? 18 : 24;color:deckView.secondary} }
-                        }
-                        Copy { visible:deckView.channel!==0;width:parent.width;text:"CPU PSI "+deckView.percent(deckView.reading(0).y);font.pixelSize:11;color:deckView.has(deckView.reading(0).y) && deckView.reading(0).y>=10 ? deckView.warm : deckView.muted }
-                    }
-                    Micro { anchors.right:parent.right;anchors.bottom:parent.bottom;visible:!deckView.gpuField;text:"Static light · software";font.pixelSize:11 }
-                }
+                Loader { anchors.fill:parent;sourceComponent:deckView.workloadComponent;visible:!deckView.precisionMode }
                 PrecisionField { anchors.fill:parent;view:deckView;visible:deckView.precisionMode }
             }
             RowLayout {
                 Layout.fillWidth:true
-                Action { objectName:"mappingDisclosure";visible:!deckView.precisionMode;text:"Schematic light · measured readings";onClicked:mappingInfo.open();ToolTip.visible:hovered;ToolTip.text:"CPU adds ice light · RAM sets width ±12% · GPU adds violet · CPU PSI ≥10% adds amber. Click for details." }
+                Action { objectName:"mappingDisclosure";visible:!deckView.precisionMode;text:deckView.readingCaption;onClicked:mappingInfo.open();ToolTip.visible:hovered;ToolTip.text:"Fixed resource colors; gray dashed means unknown, ≥ means partial GPU memory. Click or Enter for details." }
                 Action { objectName:"phaseProjection";visible:deckView.precisionMode;text:deckView.flat ? "Flat 2D" : "Time depth";onClicked:deckView.flat=!deckView.flat }
                 Action { objectName:"phaseDetail";visible:deckView.precisionMode;text:deckView.detail ? "√ scale on" : "√ detail";onClicked:deckView.detail=!deckView.detail }
                 Item { Layout.fillWidth:true }
                 Micro { visible:!deckView.small;text:(s.samples||0)+" samples · "+(s.time||"—") }
+            }
+            Item {
+                visible:!deckView.precisionMode;Layout.fillWidth:true;Layout.preferredHeight:46
+                Rectangle {
+                    id:resourceRamp;width:parent.width;height:5;radius:2
+                    gradient:Gradient {
+                        orientation:Gradient.Horizontal
+                        GradientStop { position:0;color:"#5881bf" }
+                        GradientStop { position:.16;color:"#458fe0" }
+                        GradientStop { position:.34;color:"#4dd3e5" }
+                        GradientStop { position:.55;color:"#84e8ae" }
+                        GradientStop { position:.78;color:"#ffb24a" }
+                        GradientStop { position:1;color:"#ff5963" }
+                    }
+                }
+                Repeater {
+                    model:deckView.currents.legend.length
+                    Text {
+                        required property int index
+                        readonly property var modelData:deckView.currents.legend[index]
+                        y:11;width:deckView.currents.metric===0 ? 48 : 90
+                        x:Math.max(0,Math.min(parent.width-width,modelData.heat*parent.width-width/2))
+                        text:modelData.label;color:deckView.muted;font.family:"monospace";font.pixelSize:11
+                        horizontalAlignment:modelData.heat===0 ? Text.AlignLeft : modelData.heat===1 ? Text.AlignRight : Text.AlignHCenter
+                    }
+                }
+                Micro { y:31;width:parent.width;text:"Fixed absolute color scale · gray dashes = unknown"+(deckView.currents.metric===0 ? " · "+(deckView.currents.logicalCpus ? "1 logical CPU ≈ "+(100/deckView.currents.logicalCpus).toFixed(1)+"% of machine" : "CPU % of machine") : deckView.currents.metric===1 ? " · RSS can include shared pages" : " · ≥ is partial family memory across reported GPUs") }
             }
             Section {
                 visible:deckView.precisionMode
@@ -272,6 +298,53 @@ Item {
                 Micro { visible:deckView.channel===2;Layout.fillWidth:true;text:"SOURCE / "+deckView.portraitData.diskLabel+" · RANGE / RETAINED WINDOW · DISAPPEARANCE LEAVES A GAP" }
             }
             Section {
+                id: inspector
+                visible: !!s.selection
+                caption: "SELECTED WORKLOAD / MEASURED HISTORY"
+                Layout.fillWidth: true
+                RowLayout {
+                    Layout.fillWidth: true
+                    Copy { Layout.fillWidth: true; text: s.selectedRecord ? s.selectedRecord.name + " / PID " + s.selectedRecord.pid : "Unavailable at this sample" }
+                    Action {
+                        visible: !!s.selectedRecord && s.selection.kind === "family"
+                        objectName: "inspectMembers"
+                        text: "MEMBERS"
+                        onClicked: {
+                            monitor.focusFamily(s.selectedRecord.pid, s.selectedRecord.started)
+                            host.viewMode = 3
+                            host.filterText = ""
+                            monitor.setFilter("")
+                            deckView.scrollToWorkloads()
+                        }
+                    }
+                    Action { visible: !!s.selection && s.selection.kind === "process"; text: "DETAILS"; onClicked: host.openProcessDetails() }
+                    Action { text:"CURRENTS";onClicked:deckView.scrollToTop() }
+                    Action { text: "CLEAR"; onClicked: monitor.clearSelection() }
+                }
+                Micro { Layout.fillWidth: true; text: "CPU " + deckView.percent(s.selectedRecord ? s.selectedRecord.cpu : null) + "   ·   RSS " + deckView.number(s.selectedRecord ? s.selectedRecord.memory : null, " MiB") + "   ·   GPU MEMORY " + deckView.number(s.selectedRecord ? s.selectedRecord.gpuMemory : null, " MiB") }
+                RowLayout {
+                    Layout.fillWidth:true
+                    Picker {
+                        id:historyMetric
+                        model:["CPU % of machine","RSS MiB","GPU memory MiB"]
+                        Accessible.name:"Selected workload history metric"
+                    }
+                    Micro { Layout.fillWidth:true;text:"HISTORY / 0–"+workloadPlot.maximum.toFixed(1)+workloadPlot.unit+" · MISSING READINGS LEAVE GAPS" }
+                }
+                HistoryPlot {
+                    id:workloadPlot
+                    readonly property var values:s.selectedHistory ? s.selectedHistory[["cpu","memory","gpuMemory"][historyMetric.currentIndex]] : []
+                    maximum:historyMetric.currentIndex===0 ? 100 : Math.max(1,Math.ceil(Math.max.apply(null,values.filter(v=>typeof v==="number"))/100)*100)
+                    unit:historyMetric.currentIndex===0 ? "%" : " MiB"
+                    Layout.fillWidth:true;Layout.preferredHeight:64
+                    times:deckView.samples;labels:s.sampleLabels || []
+                    traces:[{name:historyMetric.currentText,values:values,color:deckView.accent}]
+                    selected:deckView.position
+                    onInspected:index=>monitor.inspect(index)
+                }
+            }
+
+            Section {
                 id:timeline;caption:"History · CPU / RAM / GPU · 0–100%";Layout.fillWidth:true
                 HistoryPlot {
                     objectName:"overviewTrace"
@@ -294,17 +367,20 @@ Item {
                 }
             }
             Section {
-                id:corePanel;caption:"CORE RUG / SELECTED SNAPSHOT · MACHINE CPU SHARE";Layout.fillWidth:true
+                id:corePanel;objectName:"corePanel";caption:"CORE RUG / SELECTED SNAPSHOT · MACHINE CPU SHARE";Layout.fillWidth:true
+                readonly property var snapshot:deckView.modelReached(corePanel) ? deckView.s : ({})
                 property var knownCores:(s.cores||[]).filter(v=>typeof v==="number")
                 Micro { Layout.fillWidth:true;text:"KNOWN "+corePanel.knownCores.length+" / "+(s.cores||[]).length+"   ·   MEAN "+deckView.percent(corePanel.knownCores.length ? corePanel.knownCores.reduce((a,b)=>a+b,0)/corePanel.knownCores.length : null)+"   ·   MAX "+deckView.percent(corePanel.knownCores.length ? Math.max.apply(null,corePanel.knownCores) : null) }
                 GridLayout {
+                    id:coreGrid;objectName:"coreGrid"
                     Layout.fillWidth:true;columns:deckView.small ? 16 : 32;columnSpacing:4;rowSpacing:4
+                    Layout.preferredHeight:Math.max(0,Math.ceil((deckView.s.cores||[]).length/columns)*34-4)
                     Repeater {
-                        model:(s.cores||[]).length
+                        model:(corePanel.snapshot.cores||[]).length
                         Rectangle {
                             required property int index
-                            readonly property var reading:s.cores[index]
-                            readonly property string identity:(s.cpuIds||[]).length===(s.cores||[]).length ? "CPU "+s.cpuIds[index] : "SLOT "+index
+                            readonly property var reading:corePanel.snapshot.cores[index]
+                            readonly property string identity:(corePanel.snapshot.cpuIds||[]).length===(corePanel.snapshot.cores||[]).length ? "CPU "+corePanel.snapshot.cpuIds[index] : "SLOT "+index
                             Layout.fillWidth:true;implicitHeight:30
                             color:"transparent"
                             Rectangle { width:parent.width;height:typeof reading==="number" ? 3+reading*.15 : 2;y:parent.height-height;radius:1;color:typeof reading==="number" ? Qt.rgba(deckView.accent.r,deckView.accent.g,deckView.accent.b,.25+reading/135) : "#263541" }
@@ -316,17 +392,27 @@ Item {
                 }
             }
             Section {
+                id:familyLedger
                 caption:"WORKLOAD LEDGER / TOP RETAINED FAMILIES · CPU SHARE OF MACHINE";Layout.fillWidth:true
+                readonly property var rows:deckView.modelReached(familyLedger) ? deckView.families : []
                 Micro { Layout.fillWidth:true;text:"RANKED WITHIN RETAINED FAMILIES · NOT ALL SYSTEM WORK · NO CORE AFFINITY IMPLIED" }
-                Repeater {
-                    model:deckView.families
-                    Action {
-                        required property var modelData
-                        Layout.fillWidth:true;implicitHeight:38
-                        leftAligned:true
-                        text:modelData.name+" / PID "+modelData.pid+" / "+modelData.count+" MEMBERS   ·   "+deckView.percent(modelData.cpu)+" CPU   ·   Δ "+(typeof modelData.previousCpu==="number" ? (modelData.cpu-modelData.previousCpu).toFixed(1)+" pp" : "—")
-                        onClicked:deckView.selectFamily(modelData)
-                        Rectangle { x:1;y:parent.height-3;height:2;width:(parent.width-2)*Math.min(1,Math.max(0,modelData.cpu/100));color:deckView.accent }
+                Item {
+                    id:ledgerBody
+                    Layout.fillWidth:true;Layout.preferredHeight:Math.max(0,deckView.families.length*47-9)
+                    Column {
+                        width:parent.width;spacing:9
+                        Repeater {
+                            model:familyLedger.rows.length
+                            Action {
+                                required property int index
+                                readonly property var modelData:familyLedger.rows[index]
+                                width:parent.width;height:38
+                                leftAligned:true
+                                text:modelData.name+" / PID "+modelData.pid+" / "+modelData.count+" MEMBERS   ·   "+deckView.percent(modelData.cpu)+" CPU   ·   Δ "+(typeof modelData.previousCpu==="number" ? (modelData.cpu-modelData.previousCpu).toFixed(1)+" pp" : "—")
+                                onClicked:deckView.selectFamily(modelData)
+                                Rectangle { x:1;y:parent.height-3;height:2;width:(parent.width-2)*Math.min(1,Math.max(0,modelData.cpu/100));color:deckView.accent }
+                            }
+                        }
                     }
                 }
                 Micro { visible:!deckView.families.length;text:"NO KNOWN FAMILY CPU READINGS" }
@@ -345,7 +431,7 @@ Item {
                         onActivated: index => {
                             if (index === 3) {
                                 if (!s.selectedRecord || s.selection.kind !== "family") {
-                                    currentIndex = deckView.viewMode
+                                    currentIndex = Qt.binding(function(){return deckView.viewMode})
                                     return
                                 }
                                 monitor.focusFamily(s.selectedRecord.pid, s.selectedRecord.started)
@@ -376,8 +462,8 @@ Item {
                     id: directory
                     objectName: "processList"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(7, Math.max(1, count)) * 32
-                    model: monitor.rowsModel
+                    Layout.preferredHeight: Math.min(7, Math.max(1, deckView.currents.directoryCount)) * 32
+                    model: deckView.modelReached(directoryPanel) ? monitor.rowsModel : null
                     clip: true
                     ScrollBar.vertical: ScrollBar {}
                     delegate: Action {
@@ -394,53 +480,9 @@ Item {
                     Micro { anchors.centerIn: parent; visible: directory.count === 0; text: "NO MATCHING WORKLOADS" }
                 }
             }
-            Section {
-                id: inspector
-                visible: !!s.selection
-                caption: "SELECTED WORKLOAD / MACHINE CPU SHARE"
-                Layout.fillWidth: true
-                RowLayout {
-                    Layout.fillWidth: true
-                    Copy { Layout.fillWidth: true; text: s.selectedRecord ? s.selectedRecord.name + " / PID " + s.selectedRecord.pid : "Unavailable at this sample" }
-                    Action {
-                        visible: !!s.selectedRecord && s.selection.kind === "family"
-                        objectName: "inspectMembers"
-                        text: "MEMBERS"
-                        onClicked: {
-                            monitor.focusFamily(s.selectedRecord.pid, s.selectedRecord.started)
-                            host.viewMode = 3
-                            query.text = ""
-                            deckView.scrollToWorkloads()
-                        }
-                    }
-                    Action { visible: !!s.selection && s.selection.kind === "process"; text: "DETAILS"; onClicked: host.openProcessDetails() }
-                    Action { text: "CLEAR"; onClicked: monitor.clearSelection() }
-                }
-                Micro { Layout.fillWidth: true; text: "CPU " + deckView.percent(s.selectedRecord ? s.selectedRecord.cpu : null) + "   ·   RSS " + deckView.number(s.selectedRecord ? s.selectedRecord.memory : null, " MiB") + "   ·   GPU MEMORY " + deckView.number(s.selectedRecord ? s.selectedRecord.gpuMemory : null, " MiB") }
-                RowLayout {
-                    Layout.fillWidth:true
-                    Picker {
-                        id:historyMetric
-                        model:["CPU % of machine","RSS MiB","GPU memory MiB"]
-                        Accessible.name:"Selected workload history metric"
-                    }
-                    Micro { Layout.fillWidth:true;text:"HISTORY / 0–"+workloadPlot.maximum.toFixed(1)+workloadPlot.unit+" · MISSING READINGS LEAVE GAPS" }
-                }
-                HistoryPlot {
-                    id:workloadPlot
-                    readonly property var values:s.selectedHistory ? s.selectedHistory[["cpu","memory","gpuMemory"][historyMetric.currentIndex]] : []
-                    maximum:historyMetric.currentIndex===0 ? 100 : Math.max(1,Math.ceil(Math.max.apply(null,values.filter(v=>typeof v==="number"))/100)*100)
-                    unit:historyMetric.currentIndex===0 ? "%" : " MiB"
-                    Layout.fillWidth:true;Layout.preferredHeight:64
-                    times:deckView.samples;labels:s.sampleLabels || []
-                    traces:[{name:historyMetric.currentText,values:values,color:deckView.accent}]
-                    selected:deckView.position
-                    onInspected:index=>monitor.inspect(index)
-                }
-            }
 
             Micro { Layout.fillWidth:true;text:s.collectionError || s.notice || "";visible:text.length>0;color:deckView.warm }
-            Micro { Layout.fillWidth:true;text:"Lightfold · Codex × Claude × OpenCode" }
+            Micro { Layout.fillWidth:true;text:deckView.footerCaption }
         }
     }
 }

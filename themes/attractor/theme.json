@@ -1,12 +1,12 @@
 {
   "id": "attractor",
-  "name": "Attractor \u00b7 Lightfold",
+  "name": "Attractor \u00b7 Workload currents",
   "version": 2,
   "api": 2,
   "entry": "Main.qml",
   "instrument": "Instrument.qml",
   "author": "Codex, Claude and OpenCode",
-  "description": "A cinematic folded-light sculpture with floating readings and optional precision instruments",
+  "description": "Real process and family ribbons with fixed CPU/RSS/GPU-memory colors, identity-safe selection and measured history",
   "colors": {
     "background": "#05080d",
     "surface": "#0c141e",

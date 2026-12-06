@@ -42,16 +42,41 @@ Item {
     }
 
     function indexAt(x) {
-        var best = -1
-        var distance = Infinity
-        for (var i = 0; i < times.length; ++i) {
-            var delta = Math.abs(xFor(i) - x)
-            if (delta < distance) {
-                best = i
-                distance = delta
+        var count = times.length
+        if (!count || !isFinite(x)) return -1
+        var positions = sampleX
+        // During initial layout the extent can be zero or reversed.
+        if (width <= 2 * inset) {
+            var best = -1, distance = Infinity
+            for (var i = 0; i < count; ++i) {
+                var delta = Math.abs(positions[i] - x)
+                if (delta < distance) { best = i; distance = delta }
             }
+            return best
         }
-        return best
+        // Live and validated replay timestamps are ordered. Avoid rescanning
+        // the whole retained window for every high-rate pointer move.
+        var low = 0, high = count
+        while (low < high) {
+            var middle = (low + high) >>> 1
+            if (positions[middle] < x) low = middle + 1
+            else high = middle
+        }
+        var nearest = low === 0 ? 0 : low === count ? count - 1
+            : x - positions[low - 1] <= positions[low] - x ? low - 1 : low
+        // Preserve the earliest equal distance, including subtraction rounded
+        // to the same value across a very large timestamp gap.
+        var distance = Math.abs(positions[nearest] - x)
+        if (nearest > 0 && Math.abs(positions[nearest - 1] - x) === distance) {
+            low = 0; high = nearest
+            while (low < high) {
+                var middle = (low + high) >>> 1
+                if (Math.abs(positions[middle] - x) > distance) low = middle + 1
+                else high = middle
+            }
+            nearest = low
+        }
+        return nearest
     }
 
     onStyleChanged: history.requestPaint()

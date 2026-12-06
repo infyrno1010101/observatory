@@ -1,32 +1,23 @@
-# Attractor · Lightfold
+# Attractor · Workload currents — local preview
 
-The owner rejected Attractor's original panel grid and wireframe cube, then explicitly chose **sleek and cinematic — bold shapes, dramatic lighting, minimal chrome**. Codex, Claude and OpenCode converged on Lightfold: one contiguous folded optical ribbon, two offset curls, a dark open cleft and fine luminous edges. This replaces the original phase-chart hero rather than rounding its panels.
+The centerpiece is a workload view, rather than a decorative object. Each ribbon identifies one real process or current ancestry family from the existing directory. Names, PID, rank and selected resource readings remain visible. Click a ribbon or name, or focus a name and press Enter, to open that exact workload’s inspector and CPU/RSS/GPU-memory history. Stable keys include kind, PID and process start time; a different family root is intentionally a new ancestry group.
 
-## Composition and motion
+## Reading and navigation
 
-An edge-free near-black field, restrained opal/ice/periwinkle, a modest wordmark, large floating measurements and one thin history undertow. Lower instruments use open rows and a light comb, with no card fills. Shared freshness, Hold, Diagnostics, workloads, theme switching and Settings remain reachable. At 760×600 the hero is 300px tall, the main value 36px and lower instruments scroll; targets are at least 32px and labels at least 11px.
+CPU (whole-machine capacity), resident memory (MiB RSS) and reported GPU memory (MiB across devices) each use fixed labeled absolute scales. Color and width increase with the selected reading. Above-scale readings saturate visually but retain their exact numeric value. CPU includes a logical-CPU capacity reference. Family Σ RSS may double-count shared pages. Partial family GPU memory displays ≥ and gaps; unknown is gray and dashed, measured zero is blue. Color never substitutes for the numeric value or thickness.
 
-A 64-strip ribbon and four edge/glow passes, each 96 steps, total 6,528 segments. Fixed bounded precession (±0.11 rad yaw) keeps the cleft visible. White light sweeps and the slow material drift depend only on time and continue at idle. No shape represents a core, workload, causal relationship or measured trajectory.
+The view contains up to 12 matching directory records, rather than every OS process. At narrow widths it pages six at a time. Processes, families, reported GPU processes and selected family members reuse existing grouping, sorting and filtering. A selected matching workload is pinned if it falls below rank 12; its actual rank is shown. Lanes stay attached to identities during rank changes. New-to-view labels describe entry into this bounded view, not process birth or exit. An empty filter result shows no invented ribbons.
 
-The GPU vertex shader creates the folded surface from one static grid mesh; the fragment shader only feathers line geometry with premultiplied alpha. No full-screen bloom, raymarch, per-frame Python or Canvas. Software draws a cached static counterpart using the same projection constants. Camera and extreme RAM-envelope bounds are tested. Smooth uses the existing 17ms clock; Efficient 50ms. Off, Hold, replay, stale data, overlays/popups, hidden/minimized windows and an off-viewport hero stop decorative motion. Changing the selected snapshot changes shading once, without easing or restarting a clock.
+## Motion and rendering
 
-## Honest measured accents
+The curved paths are layout, not measured trajectories or communication links. Fixed-speed traveling highlights emphasize nonzero measured readings; speed does not encode throughput. Geometry remains stable for reliable picking. A rolled cross-section, shaded face, offset shadow, luminous edges and a soft local halo give each path depth. Sweep brightness and halo intensity increase with the selected resource heat; speed stays fixed. Resource color remains visible through the highlight, and selection adds a fine white edge. Names and exact readings stay in separate, high-contrast text columns outside the effect.
 
-- CPU utilization adds ice luminance above a visible decorative base.
-- RAM occupancy changes the schematic envelope width within ±12%; unknown RAM uses neutral width.
-- The selected GPU's utilization adds periwinkle rim light.
-- CPU PSI `some avg10` at or above 10% adds a small amber edge, alongside the numeric PSI value.
+A static grid drives a bounded GPU vertex/fragment shader: 12 lanes × seven passes × 64 segments. One 12×3 data texture changes only on telemetry, selection or directory publication. No per-frame Python, texture regeneration, Canvas or full-screen effects. The software fallback paints a cached static counterpart with the same centerline and hit testing. Smooth retains the existing 17ms clock; Efficient uses 50ms. Off, Hold, replay, stale data, hidden/minimized windows, overlays and an off-screen hero stop motion. All-zero/unknown views also stop the clock.
 
-Missing inputs display dashes and skip the corresponding measured accent. They are never presented as measured zero. Base shape, precession and white sweeps are decorative. The caption **Schematic light · measured readings** explains these mappings on hover, click or Enter in a focusable 32px control.
+## Existing diagnostics
 
-## Precision and investigation
+System phases (Alt+P) preserve the original measured phase portraits, raw axes, gap-aware I/O/PSI data and retained-window device ranges. Alt+1–4 selects a resource while that view is open. Shared Diagnostics, freshness, timeline, theme dropdown, Hold/resume, alert evidence and the process inspector remain available. Minimum window size is 760×600 with scrolling and targets of at least 32px.
 
-**Precision** (Alt+P) replaces the sculpture without changing selected sample or workload. Alt+1–4 selects/focuses CPU, memory, single-device I/O or GPU in either view. The shared history film and keyboard slider are the primary exact snapshot controls. Precision preserves raw axes, optional√ detail, gap-aware measured coordinates, retained-window I/O range, disk/GPU identities, eight-pixel nearest-point picking and descriptive thresholds. Missing either coordinate breaks a segment; PSI is never replaced with iowait.
+This is an owner-review preview. Performance must be measured with live telemetry and a full retained history; measurements from the earlier Lightfold implementation do not describe this renderer.
 
-CPU and memory utilization are plotted against their PSI `some avg10`; one explicitly selected disk's read+write MiB/s against I/O PSI; one GPU's utilization against VRAM occupancy (not pressure). PSI is approximately a ten-second exponential average whereas activity is an interval reading, so loops can reflect averaging lag. Hold/replay cursor changes reuse the bounded 120×12 data texture; no silent disk switching or device-mapper/physical aggregation.
-
-The selected-snapshot core comb excludes unknowns and prints known/total, mean and max. Workloads use PID plus start time and preserve family/member inspection and CPU/RSS/GPU-memory histories. Diagnostics and bounded alert evidence remain shared with other themes.
-
-## Validation budget
-
-The previous installed 0.27.0 look measured 6.76% of one CPU core and 58.74 animation updates/sec over 10 uninterrupted minutes after 120 live samples; peaks 11.00% over 1 second, 8.71% over 5 seconds, 7.22% over 30 seconds. Those are baseline measurements of the previous look, not Lightfold performance claims. Native idle/busy/unknown-GPU/compact/Precision previews and new full-history measurements are required for this revision. Near 60fps and ≤8% sustained CPU remain measured goals, with means and peaks reported separately.
+History hover picking searches ordered sample positions rather than scanning the retained window on every mouse move. Nearest-sample behavior, earliest ties and missing-reading gaps are preserved. This changes lookup work only; the 17ms Smooth clock and chart rendering remain unchanged.

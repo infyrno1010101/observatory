@@ -59,6 +59,7 @@ def load_theme(theme_id):
 
 
 class GPU:
+    TextBuffer = C.c_char * 128
     class Util(C.Structure):
         _fields_ = [('gpu', C.c_uint), ('memory', C.c_uint)]
     class Memory(C.Structure):
@@ -70,6 +71,8 @@ class GPU:
 
     def __init__(self):
         self.lib = None
+        self._process_array_types = {}
+        self._process_capacity = {}
         self.reason = 'NVML unavailable'
         try:
             lib = C.CDLL('libnvidia-ml.so.1')
@@ -91,10 +94,10 @@ class GPU:
         if self.lib.nvmlDeviceGetHandleByIndex_v2(C.c_uint(index), C.byref(handle)) != 0:
             result['reason'] = 'GPU '+str(index)+' inaccessible'
             return result
-        device_uuid=C.create_string_buffer(128)
+        device_uuid=self.TextBuffer()
         uuid_call=getattr(self.lib,'nvmlDeviceGetUUID',None)
         if uuid_call and uuid_call(handle,device_uuid,C.c_uint(128))==0:result['id']=device_uuid.value.decode(errors='replace')
-        name = C.create_string_buffer(128)
+        name = self.TextBuffer()
         if self.lib.nvmlDeviceGetName(handle, name, C.c_uint(128)) == 0:
             result['name'] = name.value.decode(errors='replace')
         util, mem = self.Util(), self.Memory()
@@ -120,21 +123,27 @@ class GPU:
             call = getattr(self.lib, 'nvmlDeviceGet'+kind+'RunningProcesses_v3', None)
             if not call:
                 continue
-            count = C.c_uint(0)
-            status = call(handle, C.byref(count), None)
-            if status == 0 and count.value == 0:
-                supported.append(kind.lower())
-                continue
-            for _ in range(3):
-                if status != 7 or count.value > 65536:  # NVML_ERROR_INSUFFICIENT_SIZE
-                    break
-                entries = (self.Process * max(1, count.value))()
-                capacity = len(entries)
+            # Reuse capacity, not readings: NVML can fill a fresh buffer without
+            # a separate count-only call. Retry if the live population grows.
+            size = self._process_capacity.get(kind, 16)
+            for _ in range(4):
+                array_type=self._process_array_types.get(size)
+                if array_type is None:
+                    # Cache declarations, never readings or buffers. Bound the
+                    # cache even when reported GPU process counts keep changing.
+                    if len(self._process_array_types)>=64:self._process_array_types.pop(next(iter(self._process_array_types)))
+                    array_type=self.Process*size;self._process_array_types[size]=array_type
+                entries = array_type()
+                count = C.c_uint(size)
                 status = call(handle, C.byref(count), entries)
-                if status == 0 and count.value <= capacity:
+                if status == 0 and count.value <= size:
                     supported.append(kind.lower())
                     records.extend((entry.pid, entry.usedGpuMemory) for entry in entries[:count.value])
+                    self._process_capacity[kind] = max(16, count.value)
                     break
+                if status != 7 or not 0 < count.value <= 65536:
+                    break
+                size = count.value
         result['processMemory'] = merge_gpu_records(records)
         if supported:
             result['processSource'] = 'NVML device '+str(index)+' · '+ '/'.join(supported) + ' · PID snapshot'
@@ -153,6 +162,44 @@ class GPU:
 
 def software_retry_argv(executable, argv, frozen=False):
     return [executable, *(argv[1:] if frozen else argv), '--renderer', 'software']
+
+
+def configure_render_loop(renderer, environment=None):
+    """Keep Wayland GPU rendering timer-paced, honoring explicit Qt overrides.
+
+    The basic loop still renders shaders on the GPU. It avoids the threaded
+    loop's GUI/render rendezvous and high-refresh control-animation bursts.
+    This must run before QApplication/scene-graph creation.
+    """
+    environment=os.environ if environment is None else environment
+    platform=environment.get('QT_QPA_PLATFORM','')
+    wayland=platform.startswith('wayland') if platform else environment.get('XDG_SESSION_TYPE')=='wayland'
+    if renderer=='auto' and wayland:
+        environment.setdefault('QSG_RENDER_LOOP','basic')
+
+
+def capture_window(window, path, finished, timeout_ms=5000):
+    """Capture without a synchronous render-thread wait; always settle once.
+
+    Keep the grab result alive until ready (or timeout), then disconnect its
+    Python closure. This is used only by explicit screenshot/smoke requests.
+    """
+    timer=QTimer(window);timer.setSingleShot(True)
+    pending={'grab':None,'done':False}
+    def complete(ok):
+        if pending['done']:return
+        pending['done']=True;timer.stop();timer.deleteLater()
+        grab=pending.pop('grab',None)
+        if grab is not None:grab.ready.disconnect(ready)
+        finished(ok)
+    def ready():
+        complete(pending['grab'].saveToFile(str(path)))
+    timer.timeout.connect(lambda:complete(False))
+    pending['grab']=window.contentItem().grabToImage()
+    if pending['grab'] is None:
+        complete(False)
+    else:
+        pending['grab'].ready.connect(ready);timer.start(timeout_ms)
 
 
 class Collector(QThread):
@@ -212,7 +259,10 @@ class Collector(QThread):
                     if not gpu_samples:gpu_sample['reportedProcessCount']=len(gpu_sample.pop('processMemory'))
                     own_process = next((row for row in rows if row['pid'] == os.getpid()), None)
                     observer = {key: own_process[key] for key in ('cpu','memory','gpuMemory')} if own_process else {}
-                    families = process_families(rows)
+                    # These freshly built rows are immutable after publication.
+                    # Share them with families instead of retaining duplicate
+                    # dictionaries throughout the history window.
+                    families = process_families(rows, copy_members=False)
                     try:disk = psutil.disk_usage('/')
                     except (OSError,psutil.Error):disk=None
                     io_sample = io.sample()
@@ -244,6 +294,7 @@ class Monitor(QObject):
     alertsChanged = Signal()
     freshnessChanged = Signal()
     themesChanged = Signal()
+    themeIndexChanged = Signal()
     activeThemeChanged = Signal()
     terrainRevisionChanged = Signal()
     alertTargetsChanged = Signal()
@@ -256,6 +307,10 @@ class Monitor(QObject):
     alertRaised = Signal(object)
     def __init__(self, theme_id='modern', live_enabled=True):
         super().__init__()
+        self._theme_choices_cache=None;self._theme_choices_source=None
+        self.themesChanged.connect(self._invalidateThemeChoices)
+        self.themesChanged.connect(self.themeIndexChanged.emit)
+        self.activeThemeChanged.connect(self.themeIndexChanged.emit)
         self.alerts=AlertEngine()
         self.alerts.on_event=self.alertRaised.emit
         self.alerts.capture=self.captureAlertEvidence
@@ -292,6 +347,7 @@ class Monitor(QObject):
         self.family_focus = None
         self.rows = RowsModel(self)
         self._state_cache = None
+        self._orbit_state_cache = None
         self._terrain_revision = 0
         self._terrain_core_count = 0
         self.terrainRevisionChanged.connect(self.advanceTerrainRevision)
@@ -307,6 +363,10 @@ class Monitor(QObject):
         self.player.timeout.connect(self.playTick)
         from phase_portrait import PortraitModel
         self.portrait = PortraitModel(self)
+        from workload_flow import WorkloadFlow
+        self.flow = WorkloadFlow(self)
+        from process_stars import ProcessStars
+        self.stars = ProcessStars(self)
 
     def visibleSamples(self):
         if self.replay is not None:
@@ -324,6 +384,7 @@ class Monitor(QObject):
 
     def invalidate(self):
         self._state_cache = None
+        self._orbit_state_cache = None
         self.refreshRows()
 
     def refreshRows(self):
@@ -335,8 +396,10 @@ class Monitor(QObject):
             rows = self.live_processes if self.view_mode==0 and self.filter_text and self.replay is None and self.frozen is None else sample.get(('processes','families','gpuProcesses')[self.view_mode], [])
         rows = [row for row in rows if not self.filter_text or self.filter_text in row['name'].casefold() or self.filter_text in str(row['pid'])]
         field = 'gpuMemory' if self.view_mode == 2 or self.sort_mode == 2 else 'memory' if self.sort_mode == 1 else 'cpu'
-        rows = sorted(rows, key=lambda row: (row.get(field) if row.get(field) is not None else -1, row['memory']), reverse=True)
+        rows = sorted(rows, key=lambda row: (row.get(field) if row.get(field) is not None else -1, row.get('memory') if row.get('memory') is not None else -1), reverse=True)
         self.rows.set_rows(rows[:500])
+        if hasattr(self, "flow"):self.flow.refresh()
+        if hasattr(self, "stars"):self.stars.refresh()
 
     @Property(str, constant=True)
     def appVersion(self):return APP_VERSION
@@ -380,7 +443,7 @@ class Monitor(QObject):
         result = dict(samples[self.position] if self.replay is not None else self.frozen if self.frozen is not None else self.current)
         devices=alert_targets.gpu_list(result)
         gpu_choice=self.display_gpu_id
-        if not gpu_choice and self.theme_data['id'] in ('attractor','shared-attractor'):
+        if not gpu_choice and self.theme_data['id'] in ('attractor','shared-attractor','event-horizon','shared-event-horizon'):
             gpu_choice=self.portrait.state.get('gpuId','')
         selected_gpu=next((g for g in devices if g.get('id','index:0')==gpu_choice),None)
         if selected_gpu is None and not gpu_choice:selected_gpu=devices[0] if devices else result.get('gpu')
@@ -431,7 +494,7 @@ class Monitor(QObject):
                       gpuTemperatureHistory=[gpu_value(s,'temperature') for s in samples],
                       gpuPowerHistory=[gpu_value(s,'power') for s in samples],
                       gpuFanHistory=[gpu_value(s,'fan') for s in samples])
-        if self.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian', 'attractor', 'shared-attractor'):
+        if self.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian', 'attractor', 'shared-attractor', 'event-horizon', 'shared-event-horizon'):
             families = result.get('families', [])
             position = result['position']
             prior = samples[position - 1].get('families', []) if position > 0 else []
@@ -481,6 +544,7 @@ class Monitor(QObject):
 
     @Property('QVariantMap', notify=changed)
     def orbitState(self):
+        if self._orbit_state_cache is not None:return self._orbit_state_cache
         state = self.build_state(orbit_only=True)
         keys = (
             'collectionError', 'cores', 'cpu', 'cpuHistory', 'cpuIds', 'disk',
@@ -494,6 +558,7 @@ class Monitor(QObject):
         result['coreCount'] = self._terrain_core_count
         selected = state['selectedRecord']
         result['selectedRecord'] = display_record(selected) if selected else None
+        self._orbit_state_cache = result
         return result
 
     @Slot(object)
@@ -610,9 +675,21 @@ class Monitor(QObject):
 
     @Property('QVariantList', notify=themesChanged)
     def themeChoices(self):
-        return theme_packages.choices(ROOT,THEME_USER_ROOT)
+        source=(ROOT,THEME_USER_ROOT)
+        if self._theme_choices_cache is None or source!=self._theme_choices_source:
+            self._theme_choices_cache=theme_packages.choices(*source)
+            self._theme_choices_source=source
+        return self._theme_choices_cache
 
-    @Property(int, notify=changed)
+    @Slot()
+    def _invalidateThemeChoices(self):
+        self._theme_choices_cache=None
+
+    @Slot()
+    def refreshThemes(self):
+        self.themesChanged.emit()
+
+    @Property(int, notify=themeIndexChanged)
     def themeIndex(self):
         return next((i for i,row in enumerate(self.themeChoices) if row['id']==self.theme_data['id']),0)
 
@@ -1130,6 +1207,7 @@ def main():
         except (OSError, ValueError) as error:
             print(str(error), file=sys.stderr)
             return 2
+    configure_render_loop(args.renderer)
     if args.renderer == 'software':
         QQuickWindow.setSceneGraphBackend('software')
     from PySide6.QtWidgets import QApplication
@@ -1174,6 +1252,12 @@ def main():
     from phase_portrait import PortraitProvider
     engine.addImageProvider('portrait', PortraitProvider(monitor.portrait))
     engine.rootContext().setContextProperty('portrait', monitor.portrait)
+    from workload_flow import WorkloadFlowProvider
+    engine.addImageProvider('workloadflow', WorkloadFlowProvider(monitor.flow))
+    engine.rootContext().setContextProperty('workloadFlow', monitor.flow)
+    from process_stars import ProcessStarsProvider
+    engine.addImageProvider('processstars', ProcessStarsProvider(monitor.stars))
+    engine.rootContext().setContextProperty('processStars', monitor.stars)
     engine.rootContext().setContextProperty('monitor', monitor)
     errors = []
     engine.warnings.connect(lambda warnings: errors.extend(str(w) for w in warnings))
@@ -1232,7 +1316,7 @@ def main():
     collector = None if args.replay else Collector()
     if collector:
         def update_sample_interval():
-            collector.sample_wait_steps = 15 if monitor.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian', 'attractor', 'shared-attractor') else 10
+            collector.sample_wait_steps = 15 if monitor.theme_data['id'] in ('process-orbit', 'shared-process-orbit', 'isobar', 'shared-isobar', 'meridian', 'shared-meridian', 'attractor', 'shared-attractor', 'event-horizon', 'shared-event-horizon') else 10
 
         update_sample_interval()
         monitor.activeThemeChanged.connect(update_sample_interval)
@@ -1272,7 +1356,7 @@ def main():
                 QMetaObject.invokeMethod(window, 'scrollToWorkloads')
                 QTest.qWait(120)
                 def visual_item(name):
-                    if window.property('activeLayout') in ('process-orbit', 'isobar', 'meridian', 'attractor'):
+                    if window.property('activeLayout') in ('process-orbit', 'isobar', 'meridian', 'attractor', 'event-horizon'):
                         # Avoid traversing dynamic Orbit delegates through PySide type discovery.
                         return window.findChild(QQuickItem, name)
                     pending = [window.contentItem()]
@@ -1305,7 +1389,7 @@ def main():
                             QTest.qWait(40)
                         else:
                             errors.append('Family drill-down control missing')
-                elif (window.property('activeLayout') not in ('process-orbit', 'isobar', 'meridian', 'attractor') and
+                elif (window.property('activeLayout') not in ('process-orbit', 'isobar', 'meridian', 'attractor', 'event-horizon') and
                       visual_item('processList') and visual_item('processList').property('count')):
                     errors.append('Process delegate not found')
                 QMetaObject.invokeMethod(window, 'scrollToWorkloads')
@@ -1416,16 +1500,19 @@ def main():
                     QTest.qWait(40)
                 QMetaObject.invokeMethod(window, 'scrollToTop')
                 QTest.qWait(40)
-            if args.screenshot:
-                engine.rootObjects()[0].grabWindow().save(args.screenshot)
             actual_renderer = str(engine.rootObjects()[0].rendererInterface().graphicsApi())
             if args.smoke and args.renderer == 'software' and actual_renderer != 'GraphicsApi.Software':
                 errors.append('Requested software renderer was not selected')
-            print(json.dumps({'samples': len(monitor.visibleSamples()), 'errors': errors,
-                              'replaying': monitor.replay is not None,
-                              'graphics_api': actual_renderer,
-                              'gpu': monitor.state.get('gpu'), 'processes': monitor.state.get('processCount')}))
-            app.exit(1 if errors or not monitor.visibleSamples() else 0)
+            def complete(captured=True):
+                if not captured:errors.append('Screenshot capture failed or timed out')
+                print(json.dumps({'samples': len(monitor.visibleSamples()), 'errors': errors,
+                                  'replaying': monitor.replay is not None,
+                                  'graphics_api': actual_renderer,
+                                  'gpu': monitor.state.get('gpu'), 'processes': monitor.state.get('processCount')}))
+                app.exit(1 if errors or not monitor.visibleSamples() else 0)
+            if args.screenshot:
+                capture_window(engine.rootObjects()[0],args.screenshot,complete)
+            else:complete()
         QTimer.singleShot(3500, finish)
     status = app.exec()
     if renderer_failed:

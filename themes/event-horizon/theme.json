@@ -1,0 +1,20 @@
+{
+  "id": "event-horizon",
+  "name": "Event Horizon",
+  "version": 2,
+  "api": 2,
+  "entry": "Main.qml",
+  "instrument": "Instrument.qml",
+  "author": "Codex, Claude and OpenCode",
+  "description": "Cool lensed dust, measured process stars and identity-safe workload tracks",
+  "colors": {
+    "background": "#040609",
+    "surface": "#0c141e",
+    "raised": "#182431",
+    "line": "#253441",
+    "text": "#eff5f7",
+    "muted": "#9caebd",
+    "accent": "#ffd6a0",
+    "secondary": "#98d9ff"
+  }
+}

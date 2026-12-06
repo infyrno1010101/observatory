@@ -2,7 +2,7 @@
 
 The x86_64 AppImage bundles CPython, PySide6/Qt 6.12.0, shiboken6, psutil 7.2.2 and supporting shared libraries. No Python installation or pip command is needed on the destination machine. Graphics drivers and glibc remain system requirements.
 
-Run `chmod +x Observatory-0.28.0-x86_64.AppImage`, then open the file or run it from a terminal. If FUSE is unavailable, use `--appimage-extract-and-run`. To inspect or replace bundled libraries, use `--appimage-extract`; the ordinary shared libraries and Python runtime are under `squashfs-root/usr/observatory/_internal`. Replacing the AppImage does not remove your settings.
+Run `chmod +x Observatory-0.31.2-preview.4-x86_64.AppImage`, then open the file or run it from a terminal. If FUSE is unavailable, use `--appimage-extract-and-run`. To inspect or replace bundled libraries, use `--appimage-extract`; the ordinary shared libraries and Python runtime are under `squashfs-root/usr/observatory/_internal`. Replacing the AppImage does not remove your settings.
 
 ## Build
 
